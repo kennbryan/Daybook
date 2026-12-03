@@ -1,0 +1,99 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../features/check_in/presentation/check_in_sheet.dart';
+import '../../features/habits/presentation/habit_detail_screen.dart';
+import '../../features/habits/presentation/habit_form_screen.dart';
+import '../../features/habits/presentation/habits_screen.dart';
+import '../../features/insights/presentation/insights_screen.dart';
+import '../../features/profile/presentation/profile_screen.dart';
+import '../../features/today/presentation/today_screen.dart';
+import '../widgets/app_bottom_nav.dart';
+import '../widgets/coming_soon_screen.dart';
+import '../widgets/quick_add_sheet.dart';
+import 'routes.dart';
+
+final _rootKey = GlobalKey<NavigatorState>(debugLabel: 'root');
+
+/// Presents a route as a modal bottom sheet (used for the check-in).
+class BottomSheetPage<T> extends Page<T> {
+  const BottomSheetPage({required this.child, super.key, super.name});
+
+  final Widget child;
+
+  @override
+  Route<T> createRoute(BuildContext context) => ModalBottomSheetRoute<T>(
+        settings: this,
+        isScrollControlled: true,
+        useSafeArea: true,
+        modalBarrierColor: const Color(0xB33A3A40),
+        builder: (_) => child,
+      );
+}
+
+final routerProvider = Provider<GoRouter>((ref) {
+  return GoRouter(
+    navigatorKey: _rootKey,
+    initialLocation: Routes.today,
+    redirect: (context, state) => state.uri.path == '/' ? Routes.today : null,
+    routes: [
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, shell) => Scaffold(
+          body: shell,
+          bottomNavigationBar: AppBottomNav(
+            activeIndex: shell.currentIndex,
+            onTab: (i) => shell.goBranch(i, initialLocation: i == shell.currentIndex),
+            onAdd: () => showQuickAddSheet(context),
+          ),
+        ),
+        branches: [
+          StatefulShellBranch(routes: [
+            GoRoute(path: Routes.today, builder: (_, _) => const TodayScreen()),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(
+              path: Routes.habits,
+              builder: (_, _) => const HabitsScreen(),
+              routes: [
+                GoRoute(
+                  path: 'new',
+                  parentNavigatorKey: _rootKey,
+                  builder: (_, _) => const HabitFormScreen(),
+                ),
+                GoRoute(
+                  path: ':id',
+                  parentNavigatorKey: _rootKey,
+                  builder: (_, s) => Scaffold(body: HabitDetailScreen(habitId: s.pathParameters['id']!)),
+                  routes: [
+                    GoRoute(
+                      path: 'edit',
+                      parentNavigatorKey: _rootKey,
+                      builder: (_, s) => HabitFormScreen(habitId: s.pathParameters['id']),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: Routes.insights, builder: (_, _) => const InsightsScreen()),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: Routes.profile, builder: (_, _) => const ProfileScreen()),
+          ]),
+        ],
+      ),
+      GoRoute(
+        path: '/check-in/:date',
+        parentNavigatorKey: _rootKey,
+        pageBuilder: (_, s) => BottomSheetPage<void>(key: s.pageKey, child: const CheckInSheet()),
+      ),
+    ],
+    errorBuilder: (_, s) => ComingSoonScreen(
+      title: 'Not found',
+      fallbackRoute: Routes.today,
+      message: 'Nothing lives at ${s.uri.path}.',
+    ),
+  );
+});
