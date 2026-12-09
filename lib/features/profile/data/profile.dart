@@ -78,7 +78,19 @@ const sampleUserProfile = UserProfile(
   username: 'raka',
 );
 
+/// Local editable profile used when running offline in demo mode.
+class DemoProfileController extends Notifier<UserProfile> {
+  @override
+  UserProfile build() => sampleUserProfile;
+
+  void set(UserProfile profile) => state = profile;
+}
+
+final demoProfileProvider = NotifierProvider<DemoProfileController, UserProfile>(
+  DemoProfileController.new,
+);
+
 /// Active user profile: authenticated account when signed in, or local sample profile in demo mode.
 final currentUserProvider = Provider<UserProfile>(
-  (ref) => ref.watch(authProvider).user ?? sampleUserProfile,
+  (ref) => ref.watch(authProvider).user ?? ref.watch(demoProfileProvider),
 );

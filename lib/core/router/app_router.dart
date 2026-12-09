@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/auth/presentation/login_screen.dart';
+import '../../features/auth/providers/auth_providers.dart';
 import '../../features/check_in/presentation/check_in_sheet.dart';
 import '../../features/habits/presentation/habit_detail_screen.dart';
 import '../../features/habits/presentation/habit_form_screen.dart';
 import '../../features/habits/presentation/habits_screen.dart';
 import '../../features/insights/presentation/insights_screen.dart';
+import '../../features/profile/presentation/edit_profile_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/today/presentation/today_screen.dart';
 import '../widgets/app_bottom_nav.dart';
@@ -15,6 +18,11 @@ import '../widgets/quick_add_sheet.dart';
 import 'routes.dart';
 
 final _rootKey = GlobalKey<NavigatorState>(debugLabel: 'root');
+
+/// Bridges Riverpod [authProvider] updates to GoRouter's [refreshListenable].
+class _AuthRouterRefresh extends ChangeNotifier {
+  void trigger() => notifyListeners();
+}
 
 /// Presents a route as a modal bottom sheet (used for the check-in).
 class BottomSheetPage<T> extends Page<T> {
@@ -33,11 +41,38 @@ class BottomSheetPage<T> extends Page<T> {
 }
 
 final routerProvider = Provider<GoRouter>((ref) {
-  return GoRouter(
+  final refresh = _AuthRouterRefresh();
+  ref.listen<AuthState>(authProvider, (prev, next) {
+    final expiredChanged = next.sessionExpired != (prev?.sessionExpired ?? false);
+    final authChanged = next.isAuthenticated != (prev?.isAuthenticated ?? false);
+    if (expiredChanged || (ref.read(requireAuthProvider) && authChanged)) {
+      refresh.trigger();
+    }
+  });
+  ref.onDispose(refresh.dispose);
+
+  final router = GoRouter(
     navigatorKey: _rootKey,
     initialLocation: Routes.today,
-    redirect: (context, state) => state.uri.path == '/' ? Routes.today : null,
+    refreshListenable: refresh,
+    redirect: (context, state) {
+      final path = state.uri.path;
+      final auth = ref.read(authProvider);
+      final requireAuth = ref.read(requireAuthProvider);
+      final onLogin = path == Routes.login;
+
+      if (auth.sessionExpired && !onLogin) return Routes.login;
+      if (requireAuth && !auth.isAuthenticated && !onLogin) return Routes.login;
+      if (requireAuth && auth.isAuthenticated && onLogin) return Routes.today;
+      if (path == '/') return Routes.today;
+      return null;
+    },
     routes: [
+      GoRoute(
+        path: Routes.login,
+        parentNavigatorKey: _rootKey,
+        builder: (_, _) => const LoginScreen(),
+      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => Scaffold(
           body: shell,
@@ -80,7 +115,17 @@ final routerProvider = Provider<GoRouter>((ref) {
             GoRoute(path: Routes.insights, builder: (_, _) => const InsightsScreen()),
           ]),
           StatefulShellBranch(routes: [
-            GoRoute(path: Routes.profile, builder: (_, _) => const ProfileScreen()),
+            GoRoute(
+              path: Routes.profile,
+              builder: (_, _) => const ProfileScreen(),
+              routes: [
+                GoRoute(
+                  path: 'edit',
+                  parentNavigatorKey: _rootKey,
+                  builder: (_, _) => const EditProfileScreen(),
+                ),
+              ],
+            ),
           ]),
         ],
       ),
@@ -96,4 +141,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       message: 'Nothing lives at ${s.uri.path}.',
     ),
   );
+
+  ref.onDispose(router.dispose);
+  return router;
 });
