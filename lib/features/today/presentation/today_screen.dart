@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/network/api_exception.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/format.dart';
@@ -30,6 +31,7 @@ class TodayScreen extends ConsumerWidget {
     final user = ref.watch(currentUserProvider);
 
     return ScreenScroll(
+      onRefresh: () => ref.read(habitsProvider.notifier).refresh(),
       children: [
         _Header(now: now, user: user),
         _ProgressHero(now: now),
@@ -197,10 +199,12 @@ class _HabitsCard extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 child: switch (ref.watch(habitsLoadProvider)) {
                   AsyncLoading() => Text('Loading today…', style: AppText.caption),
-                  AsyncError() => GestureDetector(
+                  AsyncError(:final error) => GestureDetector(
                       onTap: () => ref.read(habitsProvider.notifier).refresh(),
-                      child: Text("Couldn't load today. Tap to retry.",
-                          style: AppText.caption.copyWith(color: AppColors.expenseText)),
+                      child: Text(
+                        '${error is ApiException ? error.message : "Couldn't load today."} Tap to retry.',
+                        style: AppText.caption.copyWith(color: AppColors.expenseText),
+                      ),
                     ),
                   _ => Text('No habits scheduled today. Add one with +.', style: AppText.caption),
                 },

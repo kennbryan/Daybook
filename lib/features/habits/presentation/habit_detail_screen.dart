@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/network/api_exception.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_card.dart';
@@ -9,6 +10,7 @@ import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/heatmap.dart';
 import '../../../core/widgets/hero_card.dart';
 import '../../../core/widgets/icon_tile.dart';
+import '../../../core/widgets/notice_card.dart';
 import '../../../core/widgets/screen_scroll.dart';
 import '../../../core/utils/format.dart';
 import '../../insights/providers/insights_providers.dart';
@@ -48,11 +50,39 @@ class HabitDetailScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final habit = ref.watch(habitsProvider).where((h) => h.id == habitId).firstOrNull;
+    final cached = ref.watch(habitsProvider).where((h) => h.id == habitId).firstOrNull;
+    final detailAsync = ref.watch(habitDetailProvider(habitId));
+    final error = detailAsync.error;
+    void goBack() => context.canPop() ? context.pop() : context.go(Routes.habits);
+
+    if (error is ApiException && error.statusCode == 404) {
+      return ScreenScroll(children: [
+        const BackHeader(title: 'Habit', fallbackRoute: Routes.habits),
+        AppCard(
+          padding: const EdgeInsets.all(18),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(error.message, style: AppText.bodyMedium),
+            const SizedBox(height: 12),
+            OutlinedButton(onPressed: goBack, child: const Text('Back to habits')),
+          ]),
+        ),
+      ]);
+    }
+
+    final habit = cached ?? detailAsync.asData?.value;
     if (habit == null) {
       return ScreenScroll(children: [
         const BackHeader(title: 'Habit', fallbackRoute: Routes.habits),
-        AppCard(child: Text('This habit no longer exists.', style: AppText.caption)),
+        if (detailAsync.isLoading)
+          const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()))
+        else if (error != null) ...[
+          NoticeCard(colors: StatusColors.danger, text: '$error'),
+          OutlinedButton(
+            onPressed: () => ref.invalidate(habitDetailProvider(habitId)),
+            child: const Text('Try again'),
+          ),
+        ] else
+          AppCard(child: Text('This habit no longer exists.', style: AppText.caption)),
       ]);
     }
     final now = ref.watch(clockProvider)();
@@ -90,19 +120,28 @@ class HabitDetailScreen extends ConsumerWidget {
       if (error != null) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
       } else {
-        context.pop();
+        goBack();
       }
     }
 
+    Future<void> refreshDetail() async {
+      ref.invalidate(habitDetailProvider(habitId));
+      try {
+        await ref.read(habitDetailProvider(habitId).future);
+      } catch (_) {}
+    }
+
     Future<void> archive() async {
-      final error = await ref.read(habitsProvider.notifier).setArchived(habit.id, archived: !habit.archived);
+      final wasArchived = habit.archived;
+      final error = await ref.read(habitsProvider.notifier).setArchived(habit.id, archived: !wasArchived);
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(error ?? (habit.archived ? 'Habit restored' : 'Habit archived. History is kept.')),
+        content: Text(error ?? (wasArchived ? 'Habit restored' : 'Habit archived. History is kept.')),
       ));
     }
 
     return ScreenScroll(
+      onRefresh: refreshDetail,
       children: [
         BackHeader(
           title: habit.name,
@@ -115,6 +154,21 @@ class HabitDetailScreen extends ConsumerWidget {
             child: Text('Edit', style: AppText.custom(14, FontWeight.w700)),
           ),
         ),
+        if (detailAsync.isLoading)
+          const LinearProgressIndicator(minHeight: 3, color: AppColors.ink, backgroundColor: AppColors.lineSoft),
+        if (error != null) ...[
+          NoticeCard(colors: StatusColors.noticeWarning, text: 'Showing cached data. $error'),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(onPressed: () => ref.invalidate(habitDetailProvider(habitId)), child: const Text('Retry')),
+          ),
+        ],
+        if (habit.archived)
+          const NoticeCard(
+            colors: StatusColors.waiting,
+            icon: AppIcons.archive,
+            text: 'This habit is archived. Unarchive it anytime to resume tracking.',
+          ),
         HeroCard(
           child: Row(
             children: [

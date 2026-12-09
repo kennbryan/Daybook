@@ -37,8 +37,11 @@ class HabitSchedule {
       };
 
   static HabitSchedule fromJson(Map<String, dynamic> j) => switch (j['kind']) {
-        'weekdays' => HabitSchedule.weekdays(List<int>.from(j['days'] as List)),
-        'timesPerWeek' => HabitSchedule.timesPerWeek(j['timesPerWeek'] as int),
+        'weekdays' => HabitSchedule.weekdays(
+            ((j['days'] as List?) ?? const [1, 2, 3, 4, 5]).map((d) => (d as num).toInt()).toList()..sort(),
+          ),
+        'timesPerWeek' || 'times_per_week' =>
+          HabitSchedule.timesPerWeek(((j['timesPerWeek'] ?? j['times_per_week'] ?? 3) as num).toInt()),
         _ => const HabitSchedule.daily(),
       };
 }
@@ -118,6 +121,38 @@ class Habit {
         history: history,
         archived: archived ?? this.archived,
       );
+
+  factory Habit.fromJson(Map<String, dynamic> j) {
+    final type = switch ('${j['type'] ?? 'check'}'.toLowerCase()) {
+      'count' => HabitType.count,
+      'duration' || 'minutes' => HabitType.duration,
+      _ => HabitType.check,
+    };
+    final unit = (j['unit'] as String?)?.trim();
+    final reminder = ((j['reminderTime'] ?? j['reminder_time']) as String?)?.trim();
+    final rawHistory = j['history'];
+    final rawArchived = j['archived'] ?? j['is_archived'] ?? false;
+    return Habit(
+      id: '${j['id'] ?? j['habitId'] ?? j['habit_id'] ?? ''}',
+      name: '${j['name'] ?? j['nama'] ?? ''}'.trim(),
+      icon: '${j['icon'] ?? 'book'}',
+      color: '${j['color'] ?? 'lavender'}',
+      type: type,
+      target: ((j['target'] as num?)?.toInt() ?? 1).clamp(1, 999),
+      unit: unit != null && unit.isNotEmpty ? unit : null,
+      schedule: j['schedule'] is Map
+          ? HabitSchedule.fromJson((j['schedule'] as Map).cast<String, dynamic>())
+          : const HabitSchedule.daily(),
+      reminderTime: reminder != null && reminder.isNotEmpty ? reminder : null,
+      streakBeforeToday: ((j['streakBeforeToday'] ?? j['streak_before_today'] ?? j['streak'] ?? 0) as num).toInt(),
+      bestStreak: ((j['bestStreak'] ?? j['best_streak'] ?? 0) as num).toInt(),
+      rate30: ((j['rate30'] ?? j['rate_30'] ?? 0) as num).toDouble().clamp(0.0, 1.0),
+      history: rawHistory is List
+          ? [for (final v in rawHistory) v == null ? null : (v is bool ? v : v == 1 || v == 'true')]
+          : const [null, null, null, null, null, null],
+      archived: rawArchived is bool ? rawArchived : rawArchived == 1 || rawArchived == 'true',
+    );
+  }
 
   /// JSON form of the habit.
   Map<String, dynamic> toJson() => {
