@@ -7,11 +7,13 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/icon_tile.dart';
+import '../../../core/widgets/notice_card.dart';
 import '../../../core/widgets/outline_ring.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../../core/widgets/screen_scroll.dart';
 import '../../../core/widgets/tag_chip.dart';
 import '../data/habit.dart';
+import '../data/habit_repository.dart';
 import '../providers/habits_providers.dart';
 
 /// Create (`/habits/new`) or edit (`/habits/:id/edit`) a habit (spec §5.2).
@@ -29,6 +31,7 @@ class _HabitFormScreenState extends ConsumerState<HabitFormScreen> {
   static const _colors = ['lavender', 'sky', 'mint', 'rose', 'peach'];
   static const _dayLetters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
+  final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _unit = TextEditingController();
   String _icon = 'book';
@@ -39,6 +42,10 @@ class _HabitFormScreenState extends ConsumerState<HabitFormScreen> {
   Set<int> _days = {1, 2, 3, 4, 5};
   int _timesPerWeek = 3;
   bool _saving = false;
+  bool _loadingInitial = false;
+  String? _loadError;
+  String? _scheduleError;
+  Map<String, String> _serverErrors = const {};
   Habit? _editing;
 
   @override
@@ -47,7 +54,15 @@ class _HabitFormScreenState extends ConsumerState<HabitFormScreen> {
     final id = widget.habitId;
     if (id == null) return;
     final h = ref.read(habitsProvider.notifier).byId(id);
-    if (h == null) return;
+    if (h != null) {
+      _fillFrom(h);
+    } else {
+      _loadingInitial = true;
+      Future.microtask(() => _loadRemote(id));
+    }
+  }
+
+  void _fillFrom(Habit h) {
     _editing = h;
     _name.text = h.name;
     _unit.text = h.unit ?? '';
@@ -58,6 +73,24 @@ class _HabitFormScreenState extends ConsumerState<HabitFormScreen> {
     _schedule = h.schedule.kind;
     if (h.schedule.kind == ScheduleKind.weekdays) _days = h.schedule.days.toSet();
     _timesPerWeek = h.schedule.timesPerWeek ?? 3;
+  }
+
+  Future<void> _loadRemote(String id) async {
+    setState(() {
+      _loadingInitial = true;
+      _loadError = null;
+    });
+    try {
+      final fetched = await ref.read(habitRepositoryProvider).fetchById(id);
+      if (!mounted) return;
+      ref.read(habitsProvider.notifier).upsertLocal(fetched);
+      setState(() {
+        _fillFrom(fetched);
+        _loadingInitial = false;
+      });
+    } catch (e) {
+      if (mounted) setState(() { _loadingInitial = false; _loadError = '$e'; });
+    }
   }
 
   @override
@@ -73,22 +106,25 @@ class _HabitFormScreenState extends ConsumerState<HabitFormScreen> {
         ScheduleKind.timesPerWeek => HabitSchedule.timesPerWeek(_timesPerWeek),
       };
 
-  String? get _validation {
-    final name = _name.text.trim();
+  String? _validateName(String? value) {
+    final name = (value ?? '').trim();
     if (name.isEmpty) return 'Give the habit a name.';
     if (name.length > 40) return 'Keep the name under 40 characters.';
-    if (_schedule == ScheduleKind.weekdays && _days.isEmpty) return 'Pick at least one day.';
-    if (_type != HabitType.check && _unit.text.trim().isEmpty) return 'Add a unit, e.g. “glasses”.';
-    return null;
+    return _serverErrors['name'] ?? _serverErrors['nama'];
+  }
+
+  String? _validateUnit(String? value) {
+    if (_type != HabitType.check && (value ?? '').trim().isEmpty) return 'Add a unit, e.g. “glasses”.';
+    return _serverErrors['unit'];
   }
 
   Future<void> _save() async {
-    final problem = _validation;
+    setState(() {
+      _serverErrors = const {};
+      _scheduleError = _schedule == ScheduleKind.weekdays && _days.isEmpty ? 'Pick at least one day.' : null;
+    });
+    if (!_formKey.currentState!.validate() || _scheduleError != null) return;
     final messenger = ScaffoldMessenger.of(context);
-    if (problem != null) {
-      messenger.showSnackBar(SnackBar(content: Text(problem)));
-      return;
-    }
     setState(() => _saving = true);
     final ctrl = ref.read(habitsProvider.notifier);
     final unit = _type == HabitType.check ? null : _unit.text.trim();
@@ -127,6 +163,13 @@ class _HabitFormScreenState extends ConsumerState<HabitFormScreen> {
     if (!mounted) return;
     setState(() => _saving = false);
     if (error != null) {
+      if (ctrl.lastFieldErrors.isNotEmpty) {
+        setState(() {
+          _serverErrors = ctrl.lastFieldErrors;
+          _scheduleError = ctrl.lastFieldErrors['schedule'];
+        });
+        _formKey.currentState!.validate();
+      }
       messenger.showSnackBar(SnackBar(content: Text(error)));
       return;
     }
@@ -136,24 +179,47 @@ class _HabitFormScreenState extends ConsumerState<HabitFormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_loadingInitial || _loadError != null) {
+      return Scaffold(
+        body: ScreenScroll(children: [
+          const BackHeader(title: 'Edit habit', fallbackRoute: Routes.habits),
+          if (_loadingInitial)
+            const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()))
+          else ...[
+            NoticeCard(colors: StatusColors.danger, text: _loadError!),
+            OutlinedButton(onPressed: () => _loadRemote(widget.habitId!), child: const Text('Try again')),
+          ],
+        ]),
+      );
+    }
     final palette = HabitPalette.forKey(_color);
     return Scaffold(
-      body: ScreenScroll(
+      body: Form(
+        key: _formKey,
+        autovalidateMode: AutovalidateMode.onUserInteractionIfError,
+        child: _buildForm(palette),
+      ),
+    );
+  }
+
+  Widget _buildForm(HabitPalette palette) {
+    return ScreenScroll(
         children: [
-          BackHeader(title: _editing == null ? 'New habit' : 'Edit habit', fallbackRoute: Routes.habits),
+          BackHeader(title: widget.habitId == null ? 'New habit' : 'Edit habit', fallbackRoute: Routes.habits),
           AppCard(
             padding: const EdgeInsets.all(16),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 IconTile(icon: AppIcons.forKey(_icon), palette: palette),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: TextField(
+                  child: TextFormField(
                     controller: _name,
                     maxLength: 40,
                     textCapitalization: TextCapitalization.sentences,
                     style: AppText.bodyMedium,
-                    onChanged: (_) => setState(() {}),
+                    validator: _validateName,
                     decoration: const InputDecoration(hintText: 'e.g. Read 20 pages', counterText: ''),
                   ),
                 ),
@@ -237,9 +303,10 @@ class _HabitFormScreenState extends ConsumerState<HabitFormScreen> {
                           onTap: _target < 999 ? () => setState(() => _target++) : null),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: TextField(
+                        child: TextFormField(
                           controller: _unit,
                           style: AppText.bodyMedium,
+                          validator: _validateUnit,
                           decoration: const InputDecoration(hintText: 'unit, e.g. glasses'),
                         ),
                       ),
@@ -312,18 +379,21 @@ class _HabitFormScreenState extends ConsumerState<HabitFormScreen> {
                     ],
                   ),
                 ],
+                if (_scheduleError != null) ...[
+                  const SizedBox(height: 8),
+                  Text(_scheduleError!, style: AppText.custom(12, FontWeight.w500, color: AppColors.expenseText)),
+                ],
               ],
             ),
           ),
           PrimaryButton(
-            label: _editing == null ? 'Create habit' : 'Save changes',
+            label: widget.habitId == null ? 'Create habit' : 'Save changes',
             showCheck: true,
             loading: _saving,
-            onPressed: _name.text.trim().isEmpty ? null : _save,
+            onPressed: _saving ? null : _save,
           ),
         ],
-      ),
-    );
+      );
   }
 }
 

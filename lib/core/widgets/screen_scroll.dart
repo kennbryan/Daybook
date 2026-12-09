@@ -9,32 +9,37 @@ import '../theme/app_theme.dart';
 import 'app_icon.dart';
 
 class ScreenScroll extends StatelessWidget {
-  const ScreenScroll({super.key, required this.children, this.gap = AppSpace.sectionGap});
+  const ScreenScroll({super.key, required this.children, this.gap = AppSpace.sectionGap, this.onRefresh});
 
   final List<Widget> children;
   final double gap;
+  final Future<void> Function()? onRefresh;
 
   @override
   Widget build(BuildContext context) {
+    final scroll = SingleChildScrollView(
+      physics: onRefresh != null ? const AlwaysScrollableScrollPhysics() : null,
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.screenH,
+        AppSpace.screenTop,
+        AppSpace.screenH,
+        AppSpace.screenBottom,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0) SizedBox(height: gap),
+            children[i],
+          ],
+        ],
+      ),
+    );
     return SafeArea(
       bottom: false,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpace.screenH,
-          AppSpace.screenTop,
-          AppSpace.screenH,
-          AppSpace.screenBottom,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var i = 0; i < children.length; i++) ...[
-              if (i > 0) SizedBox(height: gap),
-              children[i],
-            ],
-          ],
-        ),
-      ),
+      child: onRefresh == null
+          ? scroll
+          : RefreshIndicator(onRefresh: onRefresh!, color: AppColors.ink, backgroundColor: AppColors.surface, child: scroll),
     );
   }
 }

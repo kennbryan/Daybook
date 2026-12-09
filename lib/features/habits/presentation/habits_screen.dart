@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,21 +12,60 @@ import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/heatmap.dart';
 import '../../../core/widgets/icon_tile.dart';
+import '../../../core/widgets/notice_card.dart';
 import '../../../core/widgets/screen_scroll.dart';
+import '../../../core/widgets/status_pill.dart';
+import '../../../core/widgets/tag_chip.dart';
 import '../../../core/widgets/week_dots.dart';
 import '../data/habit.dart';
 import '../data/habits_sample_data.dart';
 import '../providers/habits_providers.dart';
 import 'habit_visuals.dart';
 
-class HabitsScreen extends ConsumerWidget {
+class HabitsScreen extends ConsumerStatefulWidget {
   const HabitsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HabitsScreen> createState() => _HabitsScreenState();
+}
+
+class _HabitsScreenState extends ConsumerState<HabitsScreen> {
+  final _searchCtrl = TextEditingController();
+  Timer? _debounce;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  void _onSearch(String text) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 400), () => ref.read(habitListProvider.notifier).setQuery(text));
+    setState(() {});
+  }
+
+  void _clearSearch() {
+    _debounce?.cancel();
+    _searchCtrl.clear();
+    ref.read(habitListProvider.notifier).setQuery('');
+    setState(() {});
+  }
+
+  Future<void> _refresh() => Future.wait([
+        ref.read(habitsProvider.notifier).refresh(),
+        ref.read(habitListProvider.notifier).refresh(),
+      ]);
+
+  @override
+  Widget build(BuildContext context) {
     final now = ref.watch(clockProvider)();
     final progress = ref.watch(todayProgressProvider);
-    final habits = ref.watch(activeHabitsProvider);
+    final listState = ref.watch(habitListProvider);
+    final listCtrl = ref.read(habitListProvider.notifier);
+    final filter = listState.filter;
+    final habits = listState.habits;
     final logs = ref.watch(todayLogsProvider);
 
     final monday = DateTime(now.year, now.month, now.day).subtract(Duration(days: now.weekday - 1));
@@ -32,6 +73,7 @@ class HabitsScreen extends ConsumerWidget {
     final range = '${DateFormat('MMM').format(start)} – ${DateFormat('MMM').format(now)}';
 
     return ScreenScroll(
+      onRefresh: _refresh,
       children: [
         Row(
           children: [
@@ -62,6 +104,58 @@ class HabitsScreen extends ConsumerWidget {
             const Expanded(child: _StatTile('${HabitsSampleData.bestStreak}', 'best streak')),
           ],
         ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _searchCtrl,
+              onChanged: _onSearch,
+              textInputAction: TextInputAction.search,
+              style: AppText.bodyMedium,
+              decoration: InputDecoration(
+                hintText: 'Search habits…',
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                prefixIconConstraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+                prefixIcon: const Padding(
+                  padding: EdgeInsets.only(left: 12, right: 6),
+                  child: AppIcon(AppIcons.search, size: 17, color: AppColors.muted),
+                ),
+                suffixIconConstraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+                suffixIcon: _searchCtrl.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear search',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: _clearSearch,
+                        icon: const AppIcon(AppIcons.close, size: 16, color: AppColors.muted),
+                      ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                spacing: 6,
+                children: [
+                  TagChip(label: 'All', selected: !filter.archivedOnly && filter.type == null, onTap: () => listCtrl.setType(null)),
+                  TagChip(label: 'Check', selected: !filter.archivedOnly && filter.type == HabitType.check, onTap: () => listCtrl.setType(HabitType.check)),
+                  TagChip(label: 'Count', selected: !filter.archivedOnly && filter.type == HabitType.count, onTap: () => listCtrl.setType(HabitType.count)),
+                  TagChip(label: 'Minutes', selected: !filter.archivedOnly && filter.type == HabitType.duration, onTap: () => listCtrl.setType(HabitType.duration)),
+                  TagChip(label: 'Archived', selected: filter.archivedOnly, onTap: () => listCtrl.setArchivedOnly(!filter.archivedOnly)),
+                ],
+              ),
+            ),
+          ],
+        ),
+        Semantics(
+          label: 'Your habits',
+          container: true,
+          child: AppCard(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: _buildList(listState, habits, logs),
+          ),
+        ),
         Semantics(
           label: 'Consistency, last 12 weeks',
           container: true,
@@ -79,26 +173,66 @@ class HabitsScreen extends ConsumerWidget {
             ),
           ),
         ),
-        Semantics(
-          label: 'Your habits',
-          container: true,
-          child: AppCard(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: habits.isEmpty
-                ? Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: Text('No habits yet. Tap “New habit” to start.', style: AppText.caption),
-                  )
-                : Column(
-                    children: [
-                      for (var i = 0; i < habits.length; i++)
-                        _HabitListRow(
-                          habit: habits[i],
-                          doneToday: (logs[habits[i].id] ?? 0) >= habits[i].target,
-                          divider: i > 0,
-                        ),
-                    ],
-                  ),
+      ],
+    );
+  }
+
+  Widget _buildList(HabitListState state, List<Habit> habits, Map<String, int> logs) {
+    final ctrl = ref.read(habitListProvider.notifier);
+    if (state.loading && habits.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 20),
+        child: Center(child: SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.5))),
+      );
+    }
+    if (state.error != null && habits.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          NoticeCard(colors: StatusColors.danger, text: state.error!),
+          const SizedBox(height: 8),
+          OutlinedButton(onPressed: ctrl.refresh, child: const Text('Try again')),
+        ]),
+      );
+    }
+    if (habits.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(
+            state.filter.isDefault ? 'No habits yet. Tap “New habit” to start.' : 'No habits match your filter.',
+            style: AppText.caption,
+          ),
+          if (!state.filter.isDefault) ...[
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: () {
+                _debounce?.cancel();
+                _searchCtrl.clear();
+                ctrl.clearFilters();
+                setState(() {});
+              },
+              child: const Text('Clear filters'),
+            ),
+          ],
+        ]),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (state.loading)
+          const LinearProgressIndicator(minHeight: 2.5, color: AppColors.ink, backgroundColor: AppColors.lineSoft),
+        if (state.error != null) NoticeCard(colors: StatusColors.noticeWarning, text: state.error!),
+        ListView.builder(
+          padding: EdgeInsets.zero,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: habits.length,
+          itemBuilder: (_, i) => _HabitListRow(
+            habit: habits[i],
+            doneToday: (logs[habits[i].id] ?? 0) >= habits[i].target,
+            divider: i > 0,
           ),
         ),
       ],
@@ -179,7 +313,10 @@ class _HabitListRow extends StatelessWidget {
                               style: AppText.body, maxLines: 1, overflow: TextOverflow.ellipsis),
                         ),
                         const SizedBox(width: 8),
-                        Text(habit.scheduleText, style: AppText.caption),
+                        if (habit.archived)
+                          const StatusPill(text: 'Archived', colors: StatusColors.waiting)
+                        else
+                          Text(habit.scheduleText, style: AppText.caption),
                       ],
                     ),
                     const SizedBox(height: 5),
