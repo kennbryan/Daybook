@@ -7,8 +7,14 @@ import 'features/auth/data/auth_repository.dart';
 import 'features/auth/data/token_storage.dart';
 import 'features/auth/providers/auth_providers.dart';
 
+import 'package:firebase_core/firebase_core.dart';
+import 'firebase_options.dart';
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
 
   // Restore saved Bearer token from FlutterSecureStorage and validate with server (PAB P14).
   final restoredSession = await restoreAuthSession(

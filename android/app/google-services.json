@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1028805224409",
+    "project_id": "daybook-26ea9",
+    "storage_bucket": "daybook-26ea9.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1028805224409:android:987f1402d419b1d9c15bc8",
+        "android_client_info": {
+          "package_name": "com.example.tubespab"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDQcCRS1oV1BZuxBo-x4J4Lfjo-loFE4Q4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
