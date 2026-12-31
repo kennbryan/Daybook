@@ -9,9 +9,9 @@ import 'package:tubespab/features/quotes/data/quote.dart';
 import 'package:tubespab/features/quotes/data/quote_repository.dart';
 
 const sampleQuote = Quote(
-  id: 300,
-  text: "Life's most persistent and urgent question is, 'What are you doing for others?'",
-  author: 'Martin Luther King Jr.',
+  id: 932,
+  text: 'You don\'t have to be great to start, but you have to start to be great',
+  author: 'Zig Ziglar',
 );
 
 /// Monday 26 October 2026, 20:30 — the moment the design canvas depicts.
@@ -35,6 +35,8 @@ Future<ProviderContainer> pumpDaybook(
   WidgetTester tester, {
   List<Override> overrides = const [],
   Size size = const Size(390, 844),
+  bool waitForSplash = true,
+  DateTime Function()? clock,
 }) async {
   await loadAppFonts();
   tester.view.physicalSize = size * 3;
@@ -43,7 +45,7 @@ Future<ProviderContainer> pumpDaybook(
 
   final container = ProviderContainer(
     overrides: [
-      clockProvider.overrideWithValue(() => designNow),
+      clockProvider.overrideWithValue(clock ?? () => designNow),
       // Widget tests have no network: use a fixed quote instead of DummyJSON.
       quoteOfTheDayProvider.overrideWith((ref) async => sampleQuote),
       ...overrides,
@@ -51,7 +53,7 @@ Future<ProviderContainer> pumpDaybook(
   );
   addTearDown(container.dispose);
   await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const DaybookApp()));
-  await settle(tester);
+  if (waitForSplash) await settle(tester);
   return container;
 }
 
