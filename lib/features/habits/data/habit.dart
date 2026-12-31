@@ -62,12 +62,14 @@ class Habit {
     this.rate30 = 0,
     this.history = const [],
     this.archived = false,
+    this.createdOn,
+    this.archivedOn,
   });
 
   final String id;
   final String name;
 
-  /// Icon key, see AppIcons.byKey.
+  /// Icon key, see habitIcons.
   final String icon;
 
   /// Palette name or hex, see HabitPalette.forKey.
@@ -86,6 +88,10 @@ class Habit {
   /// Completion of the 6 days before today, oldest first (null = not scheduled / before start).
   final List<bool?> history;
   final bool archived;
+
+  /// Set on habits from the server; the phone keeps them in HabitRecord.
+  final DateTime? createdOn;
+  final DateTime? archivedOn;
 
   bool get isCount => type != HabitType.check;
 
@@ -120,6 +126,8 @@ class Habit {
         rate30: rate30,
         history: history,
         archived: archived ?? this.archived,
+        createdOn: createdOn,
+        archivedOn: archivedOn,
       );
 
   factory Habit.fromJson(Map<String, dynamic> j) {
@@ -151,8 +159,45 @@ class Habit {
           ? [for (final v in rawHistory) v == null ? null : (v is bool ? v : v == 1 || v == 'true')]
           : const [null, null, null, null, null, null],
       archived: rawArchived is bool ? rawArchived : rawArchived == 1 || rawArchived == 'true',
+      createdOn: DateTime.tryParse('${j['createdOn']}'),
+      archivedOn: DateTime.tryParse('${j['archivedOn']}'),
     );
   }
+  Habit withId(String id) => Habit(
+        id: id,
+        name: name,
+        icon: icon,
+        color: color,
+        type: type,
+        target: target,
+        unit: unit,
+        schedule: schedule,
+        reminderTime: reminderTime,
+        history: history,
+      );
+
+  Habit withStats({
+    required int streakBeforeToday,
+    required int bestStreak,
+    required double rate30,
+    required List<bool?> history,
+  }) =>
+      Habit(
+        id: id,
+        name: name,
+        icon: icon,
+        color: color,
+        type: type,
+        target: target,
+        unit: unit,
+        schedule: schedule,
+        reminderTime: reminderTime,
+        streakBeforeToday: streakBeforeToday,
+        bestStreak: bestStreak,
+        rate30: rate30,
+        history: history,
+        archived: archived,
+      );
 
   /// JSON form of the habit.
   Map<String, dynamic> toJson() => {
@@ -165,5 +210,4 @@ class Habit {
         'schedule': schedule.toJson(),
         'reminderTime': reminderTime,
       };
-
 }

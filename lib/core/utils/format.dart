@@ -1,8 +1,23 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import 'dates.dart';
+
 /// Current time. Overridden in tests so screens render a fixed date.
 final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
+/// The moment the screens show. Refreshed hourly and when the app resumes.
+class NowController extends Notifier<DateTime> {
+  @override
+  DateTime build() => ref.watch(clockProvider)();
+
+  void refresh() => state = ref.read(clockProvider)();
+}
+
+final nowProvider = NotifierProvider<NowController, DateTime>(NowController.new);
+
+/// The current calendar day (midnight). Changes only when the date does.
+final todayProvider = Provider<DateTime>((ref) => dateOnly(ref.watch(nowProvider)));
 
 class Fmt {
   Fmt._();
@@ -25,8 +40,7 @@ class Fmt {
 
   /// ISO week number (1–53).
   static int isoWeek(DateTime d) {
-    final thursday = d.add(Duration(days: 4 - d.weekday));
-    final firstDay = DateTime(thursday.year, 1, 1);
-    return 1 + thursday.difference(firstDay).inDays ~/ 7;
+    final thursday = addDays(d, 4 - d.weekday);
+    return 1 + daysBetween(DateTime(thursday.year), thursday) ~/ 7;
   }
 }
