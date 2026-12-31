@@ -1,0 +1,92 @@
+rules_version = '2';
+
+// People only reach their own documents, and only signed in. Every document has
+// to look the way the app writes it. Everything not named here is refused.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    // Longer than the app allows, because an emoji can count as several characters.
+    function text(value, longest) {
+      return value is string && value.size() <= longest;
+    }
+    function optionalText(field, longest) {
+      return incoming().get(field, null) == null || text(incoming()[field], longest);
+    }
+    function whole(value, lowest, highest) {
+      return value is int && value >= lowest && value <= highest;
+    }
+    function isDay(value) {
+      return value is string && value.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+    // The server's clock, so a phone can't hide or backdate a change.
+    function isStamped() {
+      return incoming().syncedAt == request.time;
+    }
+
+    match /users/{uid} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid) && isStamped()
+        && incoming().keys().hasOnly(['displayName', 'username', 'email', 'timezone', 'checkInReminder', 'syncedAt'])
+        && text(incoming().displayName, 200) && incoming().displayName.size() > 0
+        && incoming().email == request.auth.token.email
+        && text(incoming().timezone, 64)
+        && optionalText('checkInReminder', 5)
+        // The username is claimed in the same write as the first profile, and stays.
+        && getAfter(/databases/$(database)/documents/usernames/$(incoming().username)).data.uid == uid
+        && (resource == null || incoming().username == resource.data.username);
+
+      match /habits/{id} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && isStamped() && id.size() <= 64
+          && incoming().keys().hasOnly(['id', 'name', 'icon', 'color', 'type', 'target', 'unit', 'schedule',
+            'reminderTime', 'createdOn', 'archivedOn', 'syncedAt'])
+          && incoming().id == id
+          && text(incoming().name, 160) && incoming().name.size() > 0
+          && text(incoming().icon, 30) && text(incoming().color, 21)
+          && incoming().type in ['check', 'count', 'duration']
+          && whole(incoming().target, 1, 999)
+          && optionalText('unit', 20)
+          && incoming().schedule is map && incoming().schedule.size() <= 3
+          && optionalText('reminderTime', 5)
+          && isDay(incoming().createdOn)
+          && optionalText('archivedOn', 10);
+      }
+
+      match /logs/{day} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && isStamped() && isDay(day)
+          && incoming().keys().hasOnly(['date', 'values', 'syncedAt'])
+          && incoming().date == day
+          && incoming().values is map && incoming().values.size() <= 500;
+      }
+
+      match /journals/{day} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && isStamped() && isDay(day)
+          && incoming().keys().hasOnly(['date', 'mood', 'energy', 'sleepHours', 'tags', 'note', 'syncedAt'])
+          && incoming().date == day
+          && whole(incoming().mood, 1, 5) && whole(incoming().energy, 1, 5)
+          && incoming().sleepHours is number && incoming().sleepHours >= 0 && incoming().sleepHours <= 24
+          && incoming().tags is list && incoming().tags.size() <= 20
+          && text(incoming().note, 4000);
+      }
+    }
+
+    // One document per username, so two people can't have the same one.
+    match /usernames/{name} {
+      allow get: if request.auth != null;
+      allow create: if request.auth != null
+        && name.matches('^[a-z0-9_]{3,30}$')
+        && incoming().keys().hasOnly(['uid']) && incoming().uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.username == name;
+      // Only together with the account.
+      allow delete: if request.auth != null && resource.data.uid == request.auth.uid
+        && !existsAfter(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+  }
+}

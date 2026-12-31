@@ -1,1 +1,52 @@
-{"flutter":{"platforms":{"android":{"default":{"projectId":"daybook-26ea9","appId":"1:1028805224409:android:987f1402d419b1d9c15bc8","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"daybook-26ea9","configurations":{"android":"1:1028805224409:android:987f1402d419b1d9c15bc8"}}}}}}
+{
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "auth": {
+    "providers": {
+      "emailPassword": true
+    }
+  },
+  "hosting": {
+    "public": "hosting",
+    "cleanUrls": true,
+    "headers": [
+      {
+        "source": "**",
+        "headers": [
+          {
+            "key": "Content-Security-Policy",
+            "value": "default-src 'none'; style-src 'self'; script-src 'self'; connect-src https://identitytoolkit.googleapis.com https://firestore.googleapis.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+          },
+          {
+            "key": "X-Content-Type-Options",
+            "value": "nosniff"
+          },
+          {
+            "key": "Referrer-Policy",
+            "value": "no-referrer"
+          }
+        ]
+      }
+    ]
+  },
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "daybook-26ea9",
+          "appId": "1:1028805224409:android:ecc383a63881f42ec15bc8",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "daybook-26ea9",
+          "configurations": {
+            "android": "1:1028805224409:android:ecc383a63881f42ec15bc8"
+          }
+        }
+      }
+    }
+  }
+}
