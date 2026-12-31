@@ -63,7 +63,7 @@ class WeeklyInsight {
   final int checkInDays;
   final String updatedLabel;
 
-  /// ai | template | insufficient_data
+  /// ai | template | insufficient_data (the app computes the last two itself)
   final String source;
 
   int get weekNumber => int.tryParse(weekId.split('W').last) ?? 0;
