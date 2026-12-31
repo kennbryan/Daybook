@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/data/daybook_store.dart';
 import '../../auth/providers/auth_providers.dart';
 
 class UserProfile {
@@ -13,14 +14,17 @@ class UserProfile {
   });
 
   final String uid;
+
+  /// Empty until someone without an account adds a name.
   final String displayName;
   final String username;
   final String? email;
   final String timezone;
   final String? checkInReminder;
 
-  String get firstName => displayName.trim().isEmpty ? 'Friend' : displayName.trim().split(' ').first;
-  String get initial => displayName.trim().isEmpty ? '?' : displayName.trim()[0].toUpperCase();
+  String get firstName => displayName.trim().split(' ').first;
+  String get initial =>
+      displayName.trim().isEmpty ? '' : String.fromCharCode(displayName.trim().runes.first).toUpperCase();
 
   UserProfile copyWith({
     String? displayName,
@@ -78,19 +82,23 @@ const sampleUserProfile = UserProfile(
   username: 'raka',
 );
 
-/// Local editable profile used when running offline in demo mode.
-class DemoProfileController extends Notifier<UserProfile> {
+/// Profile used without an account: saved on the phone, or the sample in demo mode.
+class DeviceProfileController extends Notifier<UserProfile> {
   @override
-  UserProfile build() => sampleUserProfile;
+  UserProfile build() {
+    final store = ref.watch(daybookStoreProvider);
+    if (store == null) return sampleUserProfile;
+    return UserProfile(uid: '', displayName: store.name, username: '', checkInReminder: store.reminder);
+  }
 
   void set(UserProfile profile) => state = profile;
 }
 
-final demoProfileProvider = NotifierProvider<DemoProfileController, UserProfile>(
-  DemoProfileController.new,
+final deviceProfileProvider = NotifierProvider<DeviceProfileController, UserProfile>(
+  DeviceProfileController.new,
 );
 
-/// Active user profile: authenticated account when signed in, or local sample profile in demo mode.
+/// Active user profile: the account when signed in, otherwise the one on this phone.
 final currentUserProvider = Provider<UserProfile>(
-  (ref) => ref.watch(authProvider).user ?? ref.watch(demoProfileProvider),
+  (ref) => ref.watch(authProvider).user ?? ref.watch(deviceProfileProvider),
 );

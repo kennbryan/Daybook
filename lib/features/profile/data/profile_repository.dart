@@ -1,6 +1,8 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/data/cloud_account.dart';
+import '../../../core/data/daybook_store.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_config.dart';
 import '../../../core/network/api_exception.dart';
@@ -47,7 +49,6 @@ class RemoteProfileRepository implements ProfileRepository {
         '/api/profile',
         data: {
           'displayName': profile.displayName,
-          'username': profile.username,
           'timezone': profile.timezone,
           'checkInReminder': profile.checkInReminder,
         },
@@ -75,11 +76,28 @@ class DemoProfileRepository implements ProfileRepository {
   }
 }
 
+/// Name and reminder of someone without an account, saved on the phone.
+class LocalProfileRepository extends DemoProfileRepository {
+  LocalProfileRepository(this._store, super.initial);
+
+  final DaybookStore _store;
+
+  @override
+  Future<UserProfile> updateProfile(UserProfile profile) async {
+    await _store.setProfile(name: profile.displayName, reminder: profile.checkInReminder);
+    return super.updateProfile(profile);
+  }
+}
+
 final profileRepositoryProvider = Provider<ProfileRepository>((ref) {
   final isSignedIn = ref.watch(authProvider.select((s) => s.isAuthenticated));
   if (!isSignedIn) {
-    return DemoProfileRepository(ref.read(demoProfileProvider));
+    final store = ref.watch(daybookStoreProvider);
+    final current = ref.read(deviceProfileProvider);
+    return store == null ? DemoProfileRepository(current) : LocalProfileRepository(store, current);
   }
+  final cloud = ref.watch(cloudAccountProvider);
+  if (cloud != null) return cloud;
   return RemoteProfileRepository(
     dio: ref.watch(apiClientProvider),
     baseUrl: ref.watch(apiBaseUrlProvider),
