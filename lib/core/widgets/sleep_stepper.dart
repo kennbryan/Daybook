@@ -86,6 +86,7 @@ class _StepButton extends StatelessWidget {
       enabled: onTap != null,
       label: label,
       excludeSemantics: true,
+      onTap: onTap,
       child: GestureDetector(
         onTap: onTap,
         child: Container(

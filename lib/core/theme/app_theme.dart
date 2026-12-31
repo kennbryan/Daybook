@@ -63,29 +63,38 @@ class HabitPalette {
   static const rose = HabitPalette(Color(0xFFFBEAF0), Color(0xFF72243E));
   static const peach = HabitPalette(Color(0xFFFAECE7), Color(0xFF712B13));
 
-  static const all = [lavender, sky, mint, rose, peach];
+  static const lemon = HabitPalette(Color(0xFFFBF2CC), Color(0xFF5E4500));
+  static const lime = HabitPalette(Color(0xFFEBF7C2), Color(0xFF344A00));
+  static const teal = HabitPalette(Color(0xFFDBF2F4), Color(0xFF0B4A53));
+  static const violet = HabitPalette(Color(0xFFF4E6FB), Color(0xFF5B1D7A));
+  static const slate = HabitPalette(Color(0xFFE8EBF0), Color(0xFF2C3A4F));
+
+  /// The colors people can pick, by the name stored in the habit.
+  static const byName = {
+    'lavender': lavender,
+    'sky': sky,
+    'mint': mint,
+    'rose': rose,
+    'peach': peach,
+    'lemon': lemon,
+    'lime': lime,
+    'teal': teal,
+    'violet': violet,
+    'slate': slate,
+  };
 
   /// Maps a habit `color` from the API (palette name or the spec's base hex)
   /// to a tile palette. Unknown values fall back to lavender.
   static HabitPalette forKey(String key) {
-    switch (key.toLowerCase()) {
-      case 'sky':
-      case '#7fb3f5':
-        return sky;
-      case 'mint':
-      case '#3fb58a':
-        return mint;
-      case 'rose':
-      case '#ed93b1':
-        return rose;
-      case 'peach':
-      case '#f5894a':
-        return peach;
-      case 'lavender':
-      case '#8e8af0':
-      default:
-        return lavender;
-    }
+    final name = key.toLowerCase();
+    return byName[name] ??
+        switch (name) {
+          '#7fb3f5' => sky,
+          '#3fb58a' => mint,
+          '#ed93b1' => rose,
+          '#f5894a' => peach,
+          _ => lavender,
+        };
   }
 }
 

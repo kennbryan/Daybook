@@ -23,6 +23,13 @@ class HeatCell {
   final bool isToday;
   final bool isFuture;
 
+  /// Full weeks up to the current one: past days, today, then the days left.
+  static List<HeatCell> weeks(List<int> pastLevels, int todayLevel) => [
+        for (final l in pastLevels) HeatCell(level: l),
+        HeatCell.today(todayLevel),
+        for (var i = pastLevels.length + 1; i % 7 != 0; i++) const HeatCell.future(),
+      ];
+
   /// Maps a completion ratio (0..1) to a shade level.
   static int levelFor(double ratio) {
     if (ratio <= 0) return 0;

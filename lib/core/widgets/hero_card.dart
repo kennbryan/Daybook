@@ -1,4 +1,4 @@
-// Dark "hero" card: ink background, radius 26.
+// Dark "hero" card: ink background with a soft lime glow, radius 26.
 //
 //   HeroCard(padding: EdgeInsets.all(18), child: ...)
 
@@ -23,6 +23,11 @@ class HeroCard extends StatelessWidget {
       padding: padding,
       decoration: BoxDecoration(
         color: AppColors.ink,
+        gradient: RadialGradient(
+          center: Alignment.topRight,
+          radius: 1.3,
+          colors: [Color.lerp(AppColors.ink, AppColors.accent, 0.17)!, AppColors.ink],
+        ),
         borderRadius: BorderRadius.circular(AppRadius.hero),
       ),
       child: DefaultTextStyle.merge(

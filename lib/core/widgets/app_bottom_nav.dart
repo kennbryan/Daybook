@@ -48,14 +48,15 @@ class AppBottomNav extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          tab(0),
-          tab(1),
+          Flexible(child: tab(0)),
+          Flexible(child: tab(1)),
           Transform.translate(
             offset: const Offset(0, -4),
             child: Semantics(
               button: true,
               label: 'Quick add',
               excludeSemantics: true,
+              onTap: onAdd,
               child: GestureDetector(
                 onTap: onAdd,
                 child: Container(
@@ -63,16 +64,16 @@ class AppBottomNav extends StatelessWidget {
                   height: 54,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: AppColors.accent,
+                    color: AppColors.ink,
                     borderRadius: BorderRadius.circular(18),
                   ),
-                  child: const AppIcon(AppIcons.plus, size: 24, strokeWidth: 2.4, color: AppColors.accentInk),
+                  child: const AppIcon(AppIcons.plus, size: 24, strokeWidth: 2.4, color: AppColors.accent),
                 ),
               ),
             ),
           ),
-          tab(2),
-          tab(3),
+          Flexible(child: tab(2)),
+          Flexible(child: tab(3)),
         ],
       ),
     );
@@ -95,19 +96,35 @@ class _Tab extends StatelessWidget {
       selected: active,
       label: label,
       excludeSemantics: true,
+      onTap: onTap,
       child: GestureDetector(
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
         child: SizedBox(
           width: 64,
-          height: 48,
+          height: 50,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              AppIcon(icon, size: 22, color: color),
-              const SizedBox(height: 4),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOut,
+                width: active ? 48 : 30,
+                height: 28,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: AppColors.accent.withValues(alpha: active ? 1 : 0),
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                ),
+                child: AppIcon(icon, size: 21, color: active ? AppColors.accentInk : color),
+              ),
+              const SizedBox(height: 3),
               Text(
                 label,
+                maxLines: 1,
+                softWrap: false,
+                // The bar has a fixed height, so very large text is capped here.
+                textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.2),
                 style: AppText.custom(11, active ? FontWeight.w700 : FontWeight.w600, color: color),
               ),
             ],

@@ -38,6 +38,7 @@ class CountStepper extends StatelessWidget {
           button: true,
           label: full ? 'Reset $unitLabel count' : 'Add one $unitLabel',
           excludeSemantics: true,
+          onTap: onIncrement,
           child: GestureDetector(
             onTap: onIncrement,
             child: AnimatedContainer(

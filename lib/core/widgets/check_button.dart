@@ -26,6 +26,7 @@ class CheckButton extends StatelessWidget {
       toggled: done,
       label: done ? 'Undo $habitName' : 'Mark done: $habitName',
       excludeSemantics: true,
+      onTap: onTap,
       child: GestureDetector(
         onTap: onTap,
         child: AnimatedContainer(

@@ -29,6 +29,7 @@ class PrimaryButton extends StatelessWidget {
       enabled: enabled,
       label: label,
       excludeSemantics: true,
+      onTap: enabled ? onPressed : null,
       child: GestureDetector(
         onTap: enabled ? onPressed : null,
         child: AnimatedOpacity(

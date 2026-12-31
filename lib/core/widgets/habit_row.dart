@@ -18,6 +18,7 @@ class HabitRow extends StatelessWidget {
     required this.streakText,
     required this.trailing,
     this.onTap,
+    this.progress,
   });
 
   final String icon;
@@ -27,10 +28,13 @@ class HabitRow extends StatelessWidget {
   final Widget trailing;
   final VoidCallback? onTap;
 
+  /// 0..1 for habits that are counted, null for the others.
+  final double? progress;
+
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(vertical: 7),
       child: Row(
         children: [
           IconTile(icon: icon, palette: palette),
@@ -59,6 +63,23 @@ class HabitRow extends StatelessWidget {
                       ),
                     ],
                   ),
+                  if (progress case final progress?) ...[
+                    const SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(3),
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween(end: progress.clamp(0, 1)),
+                        duration: const Duration(milliseconds: 250),
+                        curve: Curves.easeOutCubic,
+                        builder: (_, value, _) => LinearProgressIndicator(
+                          value: value,
+                          minHeight: 5,
+                          color: palette.fg,
+                          backgroundColor: palette.bg,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

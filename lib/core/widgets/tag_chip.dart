@@ -25,6 +25,7 @@ class TagChip extends StatelessWidget {
       toggled: selected,
       label: label,
       excludeSemantics: true,
+      onTap: onTap,
       child: GestureDetector(
         onTap: onTap,
         child: AnimatedContainer(
