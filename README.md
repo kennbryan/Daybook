@@ -76,6 +76,12 @@ least 8 characters with an uppercase letter, a lowercase letter, a number and a 
 too (Authentication > Settings > Password policy). After changing the privacy policy, run
 `dart run tool/build_hosting.dart`.
 
+### Backup and restore
+
+`tool/backup` saves every account (with password hashes) and all Firestore data to your computer, and puts back
+what is missing. People then sign in with the same email and password. See `tool/backup/README.md`. The
+backups hold personal data and are ignored by git.
+
 ## Release build
 
 Create a signing key once and keep it safe: updates must be signed with the same key.
@@ -102,4 +108,5 @@ The package name is `id.daybook.app`. It can't be changed after the first upload
 ```bash
 flutter test                         # unit, screen behaviour and goldens
 flutter test --update-goldens        # regenerate test/goldens after UI changes
+node --test tool/backup/firebase-backup.test.js   # backup and restore, with made-up accounts
 ```
