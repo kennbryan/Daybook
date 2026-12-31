@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/data/cloud_account.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_config.dart';
 import '../../../core/network/api_exception.dart';
@@ -25,8 +26,22 @@ abstract interface class AuthRepository {
     required String password,
   });
 
-  /// Verifies [token] with the server and returns the active user, or null if invalid.
+  /// True when the reset email holds a link that does the rest, false when it
+  /// holds a code for [resetPassword].
+  bool get resetsByLink;
+
+  /// Has a password reset email sent to [email].
+  Future<void> requestPasswordReset(String email);
+
+  /// Sets a new password with the emailed [code] and signs in.
+  Future<AuthSession> resetPassword({required String email, required String code, required String password});
+
+  /// Verifies [token] with the server and returns the active user, or null if the
+  /// server rejects it. Throws when the server can't be reached.
   Future<UserProfile?> me(String token);
+
+  /// Deletes the account of [token] and all its data on the server.
+  Future<void> deleteAccount(String token, {required String password});
 
   /// Invalidates [token] on the server (best-effort; local logout still proceeds on error).
   Future<void> logout(String token);
@@ -101,6 +116,31 @@ class RemoteAuthRepository implements AuthRepository {
   }
 
   @override
+  bool get resetsByLink => false;
+
+  @override
+  Future<void> requestPasswordReset(String email) async {
+    try {
+      await _dio.post<Object?>('/api/auth/forgot-password', data: {'email': email});
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e, baseUrl: _baseUrl);
+    }
+  }
+
+  @override
+  Future<AuthSession> resetPassword({required String email, required String code, required String password}) async {
+    try {
+      final res = await _dio.post<Object?>(
+        '/api/auth/reset-password',
+        data: {'email': email, 'code': code, 'password': password},
+      );
+      return _parseSession(res.data);
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e, baseUrl: _baseUrl);
+    }
+  }
+
+  @override
   Future<UserProfile?> me(String token) async {
     try {
       final res = await _dio.get<Object?>(
@@ -108,10 +148,22 @@ class RemoteAuthRepository implements AuthRepository {
         options: Options(headers: {'Authorization': 'Bearer $token'}),
       );
       return _parseUser(res.data);
-    } on DioException {
-      return null;
-    } catch (_) {
-      return null;
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 401) return null;
+      throw ApiException.fromDio(e, baseUrl: _baseUrl);
+    }
+  }
+
+  @override
+  Future<void> deleteAccount(String token, {required String password}) async {
+    try {
+      await _dio.delete<Object?>(
+        '/api/profile',
+        data: {'password': password},
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e, baseUrl: _baseUrl);
     }
   }
 
@@ -129,5 +181,5 @@ class RemoteAuthRepository implements AuthRepository {
 }
 
 final authRepositoryProvider = Provider<AuthRepository>(
-  (ref) => RemoteAuthRepository(baseUrl: ref.watch(apiBaseUrlProvider)),
+  (ref) => ref.watch(cloudAccountProvider) ?? RemoteAuthRepository(baseUrl: ref.watch(apiBaseUrlProvider)),
 );

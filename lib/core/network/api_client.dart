@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/auth/providers/auth_providers.dart';
+import '../utils/dates.dart';
+import '../utils/format.dart';
 import 'api_config.dart';
 
 /// Attaches the current Bearer token to outgoing requests and notifies
@@ -63,6 +65,15 @@ Dio createApiDio({
     dio.httpClientAdapter = adapter;
   }
 
+  dio.interceptors.add(
+    InterceptorsWrapper(
+      onRequest: (options, handler) {
+        if (isServerAllowed('${options.uri}')) return handler.next(options);
+        handler.reject(DioException(requestOptions: options, error: 'Refused: not an HTTPS server'));
+      },
+    ),
+  );
+
   if (readToken != null || onUnauthorized != null) {
     dio.interceptors.add(
       AuthTokenInterceptor(
@@ -96,9 +107,15 @@ Dio createApiDio({
 /// and clears the session on HTTP `401 Unauthorized`.
 final apiClientProvider = Provider<Dio>((ref) {
   final baseUrl = ref.watch(apiBaseUrlProvider);
-  return createApiDio(
+  final dio = createApiDio(
     baseUrl: baseUrl,
     readToken: () => ref.read(authProvider).token,
     onUnauthorized: () => ref.read(authProvider.notifier).handleUnauthorized(),
   );
+  // The server counts streaks by the user's calendar day, not its own.
+  dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+    options.headers['X-Local-Date'] = dayKey(ref.read(todayProvider));
+    handler.next(options);
+  }));
+  return dio;
 });
