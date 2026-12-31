@@ -37,6 +37,8 @@ class AppIcons {
   // Misc
   static const flame =
       '<path d="M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2.5 1.5-4 2.5-5 0 2 1 3 2 3 0-3-1-5.5.5-8z"/>';
+  static const play = '<path d="M8 5.5v13l10.5-6.5z"/>';
+  static const pause = '<path d="M9 6v12M15 6v12"/>';
   static const check = '<path d="M5 12.5l4.5 4.5L19 7"/>';
   static const moon = '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>';
   static const heart = '<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/>';
@@ -63,22 +65,6 @@ class AppIcons {
   static const logOut = '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>';
   static const logIn = '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/>';
   static const search = '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>';
-
-  /// Habit icon keys used by the API (`icon` field) → SVG body.
-  static const byKey = <String, String>{
-    'book': book,
-    'droplet': droplet,
-    'walk': walk,
-    'phone-off': phoneOff,
-    'leaf': leaf,
-    'dumbbell': dumbbell,
-    'moon': moon,
-    'heart': heart,
-    'sun': sun,
-    'flame': flame,
-  };
-
-  static String forKey(String key) => byKey[key] ?? habits;
 }
 
 class AppIcon extends StatelessWidget {

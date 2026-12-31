@@ -38,6 +38,7 @@ class SegmentedNumbers extends StatelessWidget {
                 button: true,
                 label: '${semanticLabel ?? ''} $v'.trim(),
                 excludeSemantics: true,
+                onTap: () => onChanged(v),
                 child: GestureDetector(
                   onTap: () => onChanged(v),
                   child: AnimatedContainer(

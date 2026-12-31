@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 
 import '../../../core/router/routes.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/dates.dart';
 import '../../../core/utils/format.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_icon.dart';
@@ -18,7 +19,6 @@ import '../../../core/widgets/status_pill.dart';
 import '../../../core/widgets/tag_chip.dart';
 import '../../../core/widgets/week_dots.dart';
 import '../data/habit.dart';
-import '../data/habits_sample_data.dart';
 import '../providers/habits_providers.dart';
 import 'habit_visuals.dart';
 
@@ -60,7 +60,8 @@ class _HabitsScreenState extends ConsumerState<HabitsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final now = ref.watch(clockProvider)();
+    final now = ref.watch(todayProvider);
+    final overview = ref.watch(habitsOverviewProvider);
     final progress = ref.watch(todayProgressProvider);
     final listState = ref.watch(habitListProvider);
     final listCtrl = ref.read(habitListProvider.notifier);
@@ -68,8 +69,7 @@ class _HabitsScreenState extends ConsumerState<HabitsScreen> {
     final habits = listState.habits;
     final logs = ref.watch(todayLogsProvider);
 
-    final monday = DateTime(now.year, now.month, now.day).subtract(Duration(days: now.weekday - 1));
-    final start = monday.subtract(const Duration(days: 7 * 11));
+    final start = addDays(now, 1 - now.weekday - 7 * 11);
     final range = '${DateFormat('MMM').format(start)} – ${DateFormat('MMM').format(now)}';
 
     return ScreenScroll(
@@ -97,11 +97,11 @@ class _HabitsScreenState extends ConsumerState<HabitsScreen> {
         ),
         Row(
           children: [
-            Expanded(child: _StatTile('${(HabitsSampleData.rate30 * 100).round()}%', 'done, 30 days')),
+            Expanded(child: _StatTile(AppIcons.habits, HabitPalette.mint, '${(overview.rate30 * 100).round()}%', 'done, 30 days')),
             const SizedBox(width: 8),
-            const Expanded(child: _StatTile('${HabitsSampleData.perfectDays}', 'perfect days')),
+            Expanded(child: _StatTile(AppIcons.sparkle, HabitPalette.lemon, '${overview.perfectDays}', 'perfect days')),
             const SizedBox(width: 8),
-            const Expanded(child: _StatTile('${HabitsSampleData.bestStreak}', 'best streak')),
+            Expanded(child: _StatTile(AppIcons.flame, HabitPalette.peach, '${overview.bestStreak}', 'best streak')),
           ],
         ),
         Column(
@@ -167,9 +167,8 @@ class _HabitsScreenState extends ConsumerState<HabitsScreen> {
             titleGap: 0,
             gap: 12,
             child: Heatmap(
-              cells: HabitsSampleData.heatCells(progress.ratio),
-              semanticLabel: 'Heatmap of daily habit completion over the last 12 weeks; '
-                  'Saturdays are the weakest days',
+              cells: HeatCell.weeks(overview.pastLevels, HeatCell.levelFor(progress.ratio)),
+              semanticLabel: 'Heatmap of daily habit completion over the last 12 weeks',
             ),
           ),
         ),
@@ -200,10 +199,13 @@ class _HabitsScreenState extends ConsumerState<HabitsScreen> {
         padding: const EdgeInsets.symmetric(vertical: 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(
-            state.filter.isDefault ? 'No habits yet. Tap “New habit” to start.' : 'No habits match your filter.',
+            state.filter.isDefault ? 'No habits yet. Start with one small thing.' : 'No habits match your filter.',
             style: AppText.caption,
           ),
-          if (!state.filter.isDefault) ...[
+          if (state.filter.isDefault) ...[
+            const SizedBox(height: 10),
+            OutlinedButton(onPressed: () => context.push(Routes.habitNew), child: const Text('Add your first habit')),
+          ] else ...[
             const SizedBox(height: 8),
             OutlinedButton(
               onPressed: () {
@@ -241,8 +243,10 @@ class _HabitsScreenState extends ConsumerState<HabitsScreen> {
 }
 
 class _StatTile extends StatelessWidget {
-  const _StatTile(this.value, this.label);
+  const _StatTile(this.icon, this.palette, this.value, this.label);
 
+  final String icon;
+  final HabitPalette palette;
   final String value;
   final String label;
 
@@ -258,6 +262,8 @@ class _StatTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          IconTile(icon: icon, palette: palette, size: 28, iconSize: 16, radius: 9),
+          const SizedBox(height: 8),
           Text(value, style: AppText.tabular(AppText.custom(22, FontWeight.w800, ls: -0.44))),
           const SizedBox(height: 2),
           Text(label, style: AppText.captionStrong, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -284,10 +290,12 @@ class _HabitListRow extends StatelessWidget {
 
     final doneDays = week.where((d) => d == DotState.done).length;
     return Semantics(
+      container: true,
       button: true,
       label: '${habit.name}, $streak-day streak',
       hint: '${habit.scheduleText}. Done $doneDays of the last 7 days',
       excludeSemantics: true,
+      onTap: () => context.push(Routes.habitDetail(habit.id)),
       child: GestureDetector(
         onTap: () => context.push(Routes.habitDetail(habit.id)),
         behavior: HitTestBehavior.opaque,

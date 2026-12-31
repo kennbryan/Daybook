@@ -1,0 +1,4 @@
+# Data pribadi pengguna, jangan pernah masuk git.
+data/
+node_modules/
+package-lock.json

@@ -15,38 +15,15 @@ import '../../../core/widgets/screen_scroll.dart';
 import '../../../core/utils/format.dart';
 import '../../insights/providers/insights_providers.dart';
 import '../data/habit.dart';
+import '../data/habit_repository.dart';
 import '../providers/habits_providers.dart';
+import 'habit_timer.dart';
 import 'habit_visuals.dart';
 
 class HabitDetailScreen extends ConsumerWidget {
   const HabitDetailScreen({super.key, required this.habitId});
 
   final String habitId;
-
-  /// Per-habit 12-week grid: real recent history, deterministic filler before it.
-  static List<HeatCell> _cells(Habit h, bool doneToday, DateTime now) {
-    var seed = h.id.codeUnits.fold<int>(11, (a, c) => (a * 31 + c) % 233280);
-    double rand() {
-      seed = (seed * 9301 + 49297) % 233280;
-      return seed / 233280;
-    }
-
-    final todayIndex = 77 + now.weekday - 1;
-    final cells = <HeatCell>[];
-    for (var i = 0; i < 84; i++) {
-      final daysAgo = todayIndex - i;
-      if (daysAgo < 0) {
-        cells.add(const HeatCell.future());
-      } else if (daysAgo == 0) {
-        cells.add(HeatCell.today(doneToday ? 3 : 0));
-      } else if (daysAgo <= h.history.length) {
-        cells.add(HeatCell(level: h.history[h.history.length - daysAgo] == true ? 3 : 0));
-      } else {
-        cells.add(HeatCell(level: rand() < h.rate30 ? 3 : 0));
-      }
-    }
-    return cells;
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -85,8 +62,10 @@ class HabitDetailScreen extends ConsumerWidget {
           AppCard(child: Text('This habit no longer exists.', style: AppText.caption)),
       ]);
     }
-    final now = ref.watch(clockProvider)();
-    final doneToday = (ref.watch(todayLogsProvider)[habit.id] ?? 0) >= habit.target;
+    final today = ref.watch(todayProvider);
+    final todayValue = ref.watch(todayLogsProvider)[habit.id] ?? 0;
+    final doneToday = todayValue >= habit.target;
+    final pastLevels = ref.watch(habitRepositoryProvider).pastLevels(habit, today);
     final streak = habit.streakWith(doneToday: doneToday);
     final best = streak > habit.bestStreak ? streak : habit.bestStreak;
     final mood = ref
@@ -182,7 +161,7 @@ class HabitDetailScreen extends ConsumerWidget {
                       children: [
                         const AppIcon(AppIcons.flame, size: 20, strokeWidth: 2, color: AppColors.streak),
                         const SizedBox(width: 6),
-                        Text('$streak days',
+                        Text('$streak ${streak == 1 ? 'day' : 'days'}',
                             style: AppText.tabular(
                                 AppText.custom(24, FontWeight.w800, color: AppColors.textOnInk, ls: -0.48))),
                       ],
@@ -205,13 +184,29 @@ class HabitDetailScreen extends ConsumerWidget {
             Expanded(child: _Stat(habit.schedule.label, 'schedule', small: true)),
           ],
         ),
+        if (habit.type == HabitType.duration && !habit.archived && habit.schedule.isScheduledOn(today))
+          AppCard(
+            padding: const EdgeInsets.fromLTRB(18, 10, 14, 10),
+            child: HabitTimerBuilder(
+              habit: habit,
+              builder: (_, view) => Row(
+                children: [
+                  Expanded(child: Text('Today', style: AppText.headingSm)),
+                  HabitTimerControl(habit: habit, view: view),
+                ],
+              ),
+            ),
+          ),
         AppCard(
           title: 'Last 12 weeks',
           titleStyle: AppText.headingSm,
           titleGap: 0,
           gap: 12,
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-          child: Heatmap(cells: _cells(habit, doneToday, now), semanticLabel: '${habit.name}, last 12 weeks'),
+          child: Heatmap(
+            cells: HeatCell.weeks(pastLevels, HeatCell.levelFor(todayValue / habit.target)),
+            semanticLabel: '${habit.name}, last 12 weeks',
+          ),
         ),
         if (mood != null)
           AppCard(

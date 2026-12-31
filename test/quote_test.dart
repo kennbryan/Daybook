@@ -29,13 +29,21 @@ void main() {
     expect((q.id, q.text, q.author), (1, 'Stay hungry.', 'Steve Jobs'));
   });
 
+  test('quotes with every word capitalised become normal sentences', () {
+    expect(Quote.sentenceCase("If You Don'T Like Something, Change It. If You Can'T, I'Ll Help."),
+        "If you don't like something, change it. If you can't, I'll help.");
+    expect(Quote.sentenceCase('Dream is not that which Abdul saw.'), 'Dream is not that which Abdul saw.');
+    expect(Quote.sentenceCase('Whether You Think That I Can, You Are Right.'), 'Whether you think that I can, you are right.');
+  });
+
   test('same quote all day, a different one tomorrow', () {
     final a = QuoteRepository.idForDate(DateTime(2026, 10, 28, 7));
     final b = QuoteRepository.idForDate(DateTime(2026, 10, 28, 23));
     final c = QuoteRepository.idForDate(DateTime(2026, 10, 29));
     expect(a, b);
     expect(c, isNot(a));
-    expect(a, inInclusiveRange(1, QuoteRepository.totalQuotes));
+    expect(QuoteRepository.quoteIds, contains(a));
+    expect(QuoteRepository.quoteIds.toSet(), hasLength(QuoteRepository.quoteIds.length));
   });
 
   test('quoteOfTheDay calls GET /quotes/{id} and parses the JSON', () async {

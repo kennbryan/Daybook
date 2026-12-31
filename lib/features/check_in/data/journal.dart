@@ -28,24 +28,24 @@ class Journal {
         'tags': tags.toList(),
         'note': note,
       };
-}
 
-/// Smart nudge returned with a saved check-in (spec §5.10).
-class Nudge {
-  const Nudge({required this.type, required this.message, this.habitId});
+  bool sameAs(Journal other) =>
+      date == other.date &&
+      mood == other.mood &&
+      energy == other.energy &&
+      sleepHours == other.sleepHours &&
+      note == other.note &&
+      tags.length == other.tags.length &&
+      tags.containsAll(other.tags);
 
-  final String type;
-  final String message;
-  final String? habitId;
-
-  static Nudge? fromJson(Object? j) {
-    if (j is! Map) return null;
-    return Nudge(
-      type: '${j['type']}',
-      message: '${j['message']}',
-      habitId: j['habitId'] as String?,
-    );
-  }
+  static Journal fromJson(Map<String, dynamic> j) => Journal(
+        date: j['date'] as String,
+        mood: j['mood'] as int,
+        energy: j['energy'] as int,
+        sleepHours: (j['sleepHours'] as num).toDouble(),
+        tags: {for (final t in j['tags'] as List) t as String},
+        note: j['note'] as String,
+      );
 }
 
 /// Tags offered on the check-in sheet: id → label.

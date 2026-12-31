@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/auth/presentation/login_screen.dart';
+import '../../features/auth/presentation/reset_password_screen.dart';
 import '../../features/auth/providers/auth_providers.dart';
 import '../../features/check_in/presentation/check_in_sheet.dart';
 import '../../features/habits/presentation/habit_detail_screen.dart';
@@ -10,6 +11,7 @@ import '../../features/habits/presentation/habit_form_screen.dart';
 import '../../features/habits/presentation/habits_screen.dart';
 import '../../features/insights/presentation/insights_screen.dart';
 import '../../features/profile/presentation/edit_profile_screen.dart';
+import '../../features/profile/presentation/privacy_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/today/presentation/today_screen.dart';
 import '../widgets/app_bottom_nav.dart';
@@ -44,8 +46,10 @@ final routerProvider = Provider<GoRouter>((ref) {
   final refresh = _AuthRouterRefresh();
   ref.listen<AuthState>(authProvider, (prev, next) {
     final expiredChanged = next.sessionExpired != (prev?.sessionExpired ?? false);
-    final authChanged = next.isAuthenticated != (prev?.isAuthenticated ?? false);
-    if (expiredChanged || (ref.read(requireAuthProvider) && authChanged)) {
+    // Only on signing out: the sign-in screens leave by themselves, after offering
+    // to add the data on this phone.
+    final signedOut = !next.isAuthenticated && (prev?.isAuthenticated ?? false);
+    if (expiredChanged || (ref.read(requireAuthProvider) && signedOut)) {
       refresh.trigger();
     }
   });
@@ -59,10 +63,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       final path = state.uri.path;
       final auth = ref.read(authProvider);
       final requireAuth = ref.read(requireAuthProvider);
-      final onLogin = path == Routes.login;
+      final onLogin = path == Routes.login || path == Routes.resetPassword;
 
       if (auth.sessionExpired && !onLogin) return Routes.login;
-      if (requireAuth && !auth.isAuthenticated && !onLogin) return Routes.login;
+      if (requireAuth && !auth.isAuthenticated && !onLogin && path != Routes.privacy) return Routes.login;
       if (requireAuth && auth.isAuthenticated && onLogin) return Routes.today;
       if (path == '/') return Routes.today;
       return null;
@@ -72,6 +76,16 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: Routes.login,
         parentNavigatorKey: _rootKey,
         builder: (_, _) => const LoginScreen(),
+      ),
+      GoRoute(
+        path: Routes.resetPassword,
+        parentNavigatorKey: _rootKey,
+        builder: (_, s) => ResetPasswordScreen(email: s.extra is String ? s.extra! as String : ''),
+      ),
+      GoRoute(
+        path: Routes.privacy,
+        parentNavigatorKey: _rootKey,
+        builder: (_, _) => const PrivacyScreen(),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => Scaffold(
@@ -132,7 +146,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/check-in/:date',
         parentNavigatorKey: _rootKey,
-        pageBuilder: (_, s) => BottomSheetPage<void>(key: s.pageKey, child: const CheckInSheet()),
+        pageBuilder: (_, s) => BottomSheetPage<void>(
+          key: s.pageKey,
+          child: CheckInSheet(mood: int.tryParse(s.uri.queryParameters['mood'] ?? '')),
+        ),
       ),
     ],
     errorBuilder: (_, s) => ComingSoonScreen(

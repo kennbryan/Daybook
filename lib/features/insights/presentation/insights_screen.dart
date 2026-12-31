@@ -128,7 +128,7 @@ class _Headline extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Text(
-              '${insight.checkInDays} check-ins · ${insight.updatedLabel}',
+              '${insight.checkInDays} ${insight.checkInDays == 1 ? 'check-in' : 'check-ins'} · ${insight.updatedLabel}',
               style: AppText.custom(12, FontWeight.w500, color: AppColors.mutedOnInk),
             ),
           ],

@@ -1,5 +1,6 @@
 import '../../../core/widgets/heatmap.dart';
 import 'habit.dart';
+import 'habit_history.dart';
 
 /// Sample data matching the design canvas (Raka, Monday 26 October).
 class HabitsSampleData {
@@ -100,13 +101,31 @@ class HabitsSampleData {
     return levels;
   }
 
-  /// Full 12-week grid where today is Monday of the last column.
-  static List<HeatCell> heatCells(double todayRatio) => [
-        for (final l in pastHeatLevels()) HeatCell(level: l),
-        HeatCell.today(heatLevelFor(todayRatio)),
-        for (var i = 0; i < 6; i++) const HeatCell.future(),
-      ];
+  static HabitsOverview overview(DateTime today) => HabitsOverview(
+        rate30: rate30,
+        perfectDays: perfectDays,
+        bestStreak: bestStreak,
+        pastWeekRatios: pastWeekRatios,
+        pastLevels: [
+          ...pastHeatLevels(),
+          for (var i = today.weekday - 1; i >= 1; i--) HeatCell.levelFor(pastWeekRatios[6 - i]),
+        ],
+      );
 
-  /// Same thresholds as the design script.
-  static int heatLevelFor(double r) => r < 0.25 ? 0 : r < 0.55 ? 1 : r < 0.85 ? 2 : 3;
+  /// One habit's levels: its recent history, with made-up days before it.
+  static List<int> habitLevels(Habit h, DateTime today) {
+    var seed = h.id.codeUnits.fold<int>(11, (a, c) => (a * 31 + c) % 233280);
+    double rand() {
+      seed = (seed * 9301 + 49297) % 233280;
+      return seed / 233280;
+    }
+
+    return [
+      for (var daysAgo = 77 + today.weekday - 1; daysAgo >= 1; daysAgo--)
+        if (daysAgo <= h.history.length)
+          h.history[h.history.length - daysAgo] == true ? 3 : 0
+        else
+          rand() < h.rate30 ? 3 : 0,
+    ];
+  }
 }

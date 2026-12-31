@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 import 'api_config.dart';
 
@@ -30,7 +31,12 @@ class ApiException implements Exception {
         DioExceptionType.receiveTimeout =>
           const ApiException('Request timed out. Check your connection and try again.'),
         DioExceptionType.cancel => const ApiException('Request was cancelled.'),
-        _ => ApiException("Couldn't reach the server ($baseUrl). Check your connection."),
+        _ => isServerAllowed(baseUrl)
+            ? ApiException(
+                // The address helps while developing and means nothing to users.
+                "Couldn't reach the server${kReleaseMode ? '' : ' ($baseUrl)'}. Check your connection.",
+              )
+            : const ApiException("Accounts aren't available in this version of the app."),
       };
     }
 

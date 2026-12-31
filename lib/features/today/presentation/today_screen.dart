@@ -1,22 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/dates.dart';
 import '../../../core/utils/format.dart';
 import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/check_button.dart';
 import '../../../core/widgets/count_stepper.dart';
 import '../../../core/widgets/habit_row.dart';
 import '../../../core/widgets/hero_card.dart';
+import '../../../core/widgets/mood_face.dart';
 import '../../../core/widgets/progress_ring.dart';
 import '../../../core/widgets/screen_scroll.dart';
 import '../../../core/widgets/week_strip.dart';
 import '../../check_in/providers/check_in_providers.dart';
 import '../../habits/data/habit.dart';
-import '../../habits/data/habits_sample_data.dart';
+import '../../habits/presentation/habit_timer.dart';
 import '../../habits/presentation/habit_visuals.dart';
 import '../../habits/providers/habits_providers.dart';
 import '../../profile/data/profile.dart';
@@ -27,17 +31,17 @@ class TodayScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final now = ref.watch(clockProvider)();
+    final now = ref.watch(nowProvider);
     final user = ref.watch(currentUserProvider);
 
     return ScreenScroll(
       onRefresh: () => ref.read(habitsProvider.notifier).refresh(),
       children: [
         _Header(now: now, user: user),
+        const _CheckInCard(),
         _ProgressHero(now: now),
-        const QuoteOfTheDayCard(),
         const _HabitsCard(),
-        const _Tiles(),
+        const QuoteOfTheDayCard(),
       ],
     );
   }
@@ -62,7 +66,7 @@ class _Header extends StatelessWidget {
               Semantics(
                 header: true,
                 child: Text(
-                  '${Fmt.greeting(now)}, ${user.firstName}',
+                  [Fmt.greeting(now), if (user.firstName.isNotEmpty) user.firstName].join(', '),
                   style: AppText.titleSm,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -74,8 +78,9 @@ class _Header extends StatelessWidget {
         const SizedBox(width: 12),
         Semantics(
           button: true,
-          label: "${user.firstName}'s profile",
+          label: user.firstName.isEmpty ? 'Your profile' : "${user.firstName}'s profile",
           excludeSemantics: true,
+          onTap: () => context.go(Routes.profile),
           child: GestureDetector(
             onTap: () => context.go(Routes.profile),
             child: Container(
@@ -86,8 +91,9 @@ class _Header extends StatelessWidget {
                 color: AppColors.accent,
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: Text(user.initial,
-                  style: AppText.custom(17, FontWeight.w800, color: AppColors.accentInk)),
+              child: user.initial.isEmpty
+                  ? const AppIcon(AppIcons.user, size: 20, color: AppColors.accentInk)
+                  : Text(user.initial, style: AppText.custom(17, FontWeight.w800, color: AppColors.accentInk)),
             ),
           ),
         ),
@@ -104,16 +110,17 @@ class _ProgressHero extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = ref.watch(todayProgressProvider);
+    final past = ref.watch(habitsOverviewProvider).pastWeekRatios;
     const letters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-    final today = DateTime(now.year, now.month, now.day);
+    final today = dateOnly(now);
     final days = <WeekStripDay>[
       for (var i = 6; i >= 1; i--)
         () {
-          final d = today.subtract(Duration(days: i));
+          final d = addDays(today, -i);
           return WeekStripDay(
             label: letters[d.weekday - 1],
             day: d.day,
-            ratio: HabitsSampleData.pastWeekRatios[6 - i],
+            ratio: past[6 - i],
           );
         }(),
       WeekStripDay(label: letters[today.weekday - 1], day: today.day, ratio: p.ratio, isToday: true),
@@ -174,12 +181,13 @@ class _HabitsCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final now = ref.watch(clockProvider)();
+    final now = ref.watch(todayProvider);
     final habits = ref.watch(activeHabitsProvider).where((h) => h.schedule.isScheduledOn(now)).toList();
     final logs = ref.watch(todayLogsProvider);
     final ctrl = ref.read(todayLogsProvider.notifier);
 
     Future<void> run(Future<String?> action) async {
+      HapticFeedback.lightImpact().ignore();
       final error = await action;
       if (error != null && context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
@@ -206,7 +214,17 @@ class _HabitsCard extends ConsumerWidget {
                         style: AppText.caption.copyWith(color: AppColors.expenseText),
                       ),
                     ),
-                  _ => Text('No habits scheduled today. Add one with +.', style: AppText.caption),
+                  _ => Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text('Nothing scheduled today. Small habits are the easiest to keep.', style: AppText.label),
+                        const SizedBox(height: 12),
+                        OutlinedButton(
+                          onPressed: () => context.push(Routes.habitNew),
+                          child: const Text('Add a habit'),
+                        ),
+                      ],
+                    ),
                 },
               )
             : Column(
@@ -215,26 +233,39 @@ class _HabitsCard extends ConsumerWidget {
                     () {
                       final value = logs[h.id] ?? 0;
                       final done = value >= h.target;
-                      return HabitRow(
-                        key: ValueKey(h.id),
-                        icon: h.iconSvg,
-                        palette: h.palette,
-                        name: h.name,
-                        streakText: '${h.streakWith(doneToday: done)}-day streak',
-                        onTap: () => context.push(Routes.habitDetail(h.id)),
-                        trailing: h.type == HabitType.check
-                            ? CheckButton(
-                                done: done,
-                                habitName: h.name,
-                                onTap: () => run(ctrl.toggle(h)),
-                              )
-                            : CountStepper(
-                                value: value,
-                                target: h.target,
-                                unitLabel: _singular(h.unit),
-                                onIncrement: () => run(ctrl.increment(h)),
-                              ),
-                      );
+                      HabitRow row({required double? progress, required Widget trailing}) => HabitRow(
+                            key: ValueKey(h.id),
+                            icon: h.iconSvg,
+                            palette: h.palette,
+                            name: h.name,
+                            streakText: '${h.streakWith(doneToday: done)}-day streak',
+                            onTap: () => context.push(Routes.habitDetail(h.id)),
+                            progress: progress,
+                            trailing: trailing,
+                          );
+                      return switch (h.type) {
+                        HabitType.check => row(
+                            progress: null,
+                            trailing: CheckButton(done: done, habitName: h.name, onTap: () => run(ctrl.toggle(h))),
+                          ),
+                        HabitType.count => row(
+                            progress: value / h.target,
+                            trailing: CountStepper(
+                              value: value,
+                              target: h.target,
+                              unitLabel: _singular(h.unit),
+                              onIncrement: () => run(ctrl.increment(h)),
+                            ),
+                          ),
+                        HabitType.duration => HabitTimerBuilder(
+                            key: ValueKey(h.id),
+                            habit: h,
+                            builder: (_, view) => row(
+                              progress: view.minutes / h.target,
+                              trailing: HabitTimerControl(habit: h, view: view),
+                            ),
+                          ),
+                      };
                     }(),
                 ],
               ),
@@ -243,79 +274,88 @@ class _HabitsCard extends ConsumerWidget {
   }
 }
 
-class _Tiles extends ConsumerWidget {
-  const _Tiles();
+/// The 30-second check-in, right under the date.
+class _CheckInCard extends ConsumerWidget {
+  const _CheckInCard();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final journal = ref.watch(todayJournalProvider);
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: _Tile(
-              onTap: () => context.push(Routes.checkIn()),
-              semanticLabel: 'Daily check-in',
-              background: AppColors.accent,
-              children: [
-                Text('30-second check-in',
-                    style: AppText.custom(12, FontWeight.w700, color: AppColors.accentInkSoft)),
-                Text(journal == null ? 'How was today?' : 'Checked in',
-                    style: AppText.custom(16, FontWeight.w800, color: AppColors.accentInk)),
-                Text(
-                  journal == null
-                      ? 'Not done yet'
-                      : 'Mood: ${AppColors.moodLabels[journal.mood - 1]} · tap to edit',
-                  style: AppText.custom(11, FontWeight.w700, color: AppColors.accentInkSoft),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
+    void open([int? mood]) => context.push(Routes.checkIn(mood: mood));
 
-class _Tile extends StatelessWidget {
-  const _Tile({
-    required this.onTap,
-    required this.semanticLabel,
-    required this.background,
-    required this.children,
-  });
-
-  final VoidCallback onTap;
-  final String semanticLabel;
-  final Color background;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
     return Semantics(
+      container: true,
       button: true,
-      label: semanticLabel,
+      label: 'Daily check-in',
+      onTap: open,
       child: GestureDetector(
-        onTap: onTap,
+        onTap: open,
         child: Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
           decoration: BoxDecoration(
-            color: background,
-            borderRadius: BorderRadius.circular(AppRadius.smallCard),
+            color: AppColors.accent,
+            borderRadius: BorderRadius.circular(AppRadius.card),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (var i = 0; i < children.length; i++) ...[
-                if (i > 0) const SizedBox(height: 4),
-                children[i],
-              ],
-            ],
-          ),
+          child: journal == null ? _ask(open) : _done(journal.mood),
         ),
       ),
     );
   }
+
+  Widget _ask(void Function(int mood) open) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text('How was today?', style: AppText.custom(17, FontWeight.w800, color: AppColors.accentInk)),
+              ),
+              Text('30-second check-in', style: AppText.custom(12, FontWeight.w700, color: AppColors.accentInkSoft)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              for (var mood = 1; mood <= 5; mood++)
+                Semantics(
+                  button: true,
+                  label: 'Check in: ${AppColors.moodLabels[mood - 1]}',
+                  excludeSemantics: true,
+                  onTap: () => open(mood),
+                  child: GestureDetector(
+                    onTap: () => open(mood),
+                    child: Column(
+                      children: [
+                        MoodFace(mood: mood, size: 46),
+                        const SizedBox(height: 5),
+                        Text(AppColors.moodLabels[mood - 1],
+                            style: AppText.custom(11, FontWeight.w700, color: AppColors.accentInkSoft)),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      );
+
+  Widget _done(int mood) => Row(
+        children: [
+          MoodFace(mood: mood, size: 44),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Checked in', style: AppText.custom(16, FontWeight.w800, color: AppColors.accentInk)),
+                const SizedBox(height: 2),
+                Text('Mood: ${AppColors.moodLabels[mood - 1]} · tap to edit',
+                    style: AppText.custom(12, FontWeight.w700, color: AppColors.accentInkSoft)),
+              ],
+            ),
+          ),
+          const AppIcon(AppIcons.chevronRight, size: 18, strokeWidth: 2.2, color: AppColors.accentInk),
+        ],
+      );
 }

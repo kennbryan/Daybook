@@ -50,7 +50,7 @@ class ProfileController extends Notifier<AsyncValue<void>> {
     if (ref.read(authProvider).isAuthenticated) {
       ref.read(authProvider.notifier).updateUser(user);
     } else {
-      ref.read(demoProfileProvider.notifier).set(user);
+      ref.read(deviceProfileProvider.notifier).set(user);
     }
   }
 }

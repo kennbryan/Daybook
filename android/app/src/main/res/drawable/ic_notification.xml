@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status bar icon: Android only uses the shape, so it has to be one colour. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group android:scaleX="0.25" android:scaleY="0.25" android:translateX="-0.50" android:translateY="-0.62">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M47,90C38,82 26,79 12,79A4,4 0 0,1 8,75V58A4,4 0 0,1 12,54C27,54 39,57 47,64ZM53,90C62,82 74,79 88,79A4,4 0 0,0 92,75V58A4,4 0 0,0 88,54C73,54 61,57 53,64Z" />
+        <group>
+            <clip-path android:pathData="M-20,-20H120V49H88C73,49 59,52 50,60C41,52 27,49 12,49H-20Z" />
+            <path android:fillColor="#FFFFFFFF" android:pathData="M31,49A19,19 0 1,1 69,49A19,19 0 1,1 31,49Z" />
+        </group>
+        <path android:pathData="M76.63,40.35L84.24,37.88M66.46,26.35L71.16,19.88M50.00,21.00L50.00,13.00M33.54,26.35L28.84,19.88M23.37,40.35L15.76,37.88" android:strokeColor="#FFFFFFFF" android:strokeWidth="6" android:strokeLineCap="round" />
+    </group>
+</vector>
