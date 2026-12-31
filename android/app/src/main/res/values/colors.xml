@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- AppColors.accent, AppColors.bg and AppColors.ink -->
+    <color name="brand">#FFC6F432</color>
+    <color name="app_background">#FFF6F5F1</color>
+    <color name="splash_background">#FF16161A</color>
+</resources>
