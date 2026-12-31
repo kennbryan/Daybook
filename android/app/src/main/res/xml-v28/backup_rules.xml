@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 9–11: habits and check-ins, only when the backup is end-to-end
+     encrypted. The login token and check-in drafts are never backed up. -->
+<full-backup-content>
+    <include domain="sharedpref" path="FlutterSharedPreferences.xml" requireFlags="clientSideEncryption" />
+</full-backup-content>
