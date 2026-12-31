@@ -1,64 +1,107 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/data/account_sync.dart';
+import '../../../core/data/cloud_account.dart';
+import '../../../core/data/daybook_store.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_config.dart';
 import '../../../core/network/api_exception.dart';
-import '../../../core/storage/draft_database.dart';
+import '../../auth/providers/auth_providers.dart';
 import 'journal.dart';
 
 /// Where daily check-ins are stored.
 abstract interface class JournalRepository {
-  /// Creates the entry, or updates it when [exists]. Returns a nudge, if any.
-  Future<Nudge?> save(Journal journal, {required bool exists});
+  /// The check-in saved for [date] ("YYYY-MM-DD"), if any.
+  Journal? find(String date);
+
+  /// Number of days with a check-in.
+  int get count;
+
+  /// Creates the day's check-in, or replaces it.
+  Future<void> save(Journal journal);
 }
 
-/// REST API implementation with SQLite draft cleanup on success.
-class ApiJournalRepository implements JournalRepository {
-  ApiJournalRepository(this._dio, this._baseUrl, this._draftDb);
+/// Check-ins saved on the device.
+class LocalJournalRepository implements JournalRepository {
+  LocalJournalRepository(this._store);
+
+  final DaybookStore _store;
+
+  @override
+  Journal? find(String date) => _store.journals[date];
+
+  @override
+  int get count => _store.journals.length;
+
+  @override
+  Future<void> save(Journal journal) => _store.putJournal(journal);
+}
+
+/// Saves on the device first, then in Firebase.
+class CloudJournalRepository extends LocalJournalRepository {
+  CloudJournalRepository(super._store, this._cloud, this._uid);
+
+  final CloudAccount _cloud;
+  final String _uid;
+
+  @override
+  Future<void> save(Journal journal) async {
+    await super.save(journal);
+    _cloud.saveJournal(_uid, journal);
+  }
+}
+
+/// Sends check-ins to the REST API and keeps a copy on the device for insights.
+class ApiJournalRepository extends LocalJournalRepository {
+  ApiJournalRepository(this._dio, this._baseUrl, super._store, {this.onSaved});
+
+  /// Called with every check-in the server accepted.
+  final void Function(Journal journal)? onSaved;
 
   final Dio _dio;
   final String _baseUrl;
-  final DraftDatabase _draftDb;
 
   @override
-  Future<Nudge?> save(Journal journal, {required bool exists}) async {
+  Future<void> save(Journal journal) async {
     try {
-      await _dio.post(
-        '$_baseUrl/journals',
-        data: {
-          ...journal.toJson(),
-          'exists': exists,
-        },
+      await _dio.post<Object?>(
+        '/api/journals',
+        data: {...journal.toJson(), 'exists': find(journal.date) != null},
       );
-
-      // Hapus draf lokal setelah berhasil tersimpan ke server
-      await _draftDb.deleteDraft(journal.date);
-      return null;
     } on DioException catch (e) {
       throw ApiException.fromDio(e, baseUrl: _baseUrl);
     }
+    await super.save(journal);
+    onSaved?.call(journal);
   }
 }
 
-/// Local fallback implementation: keeps working even without backend/login.
+/// In-memory check-ins for demo mode and design tests.
 class DemoJournalRepository implements JournalRepository {
-  DemoJournalRepository(this._draftDb);
-
-  final DraftDatabase _draftDb;
+  final _entries = <String, Journal>{};
 
   @override
-  Future<Nudge?> save(Journal journal, {required bool exists}) async {
-    await _draftDb.deleteDraft(journal.date);
-    return null;
-  }
+  Journal? find(String date) => _entries[date];
+
+  @override
+  int get count => _entries.length;
+
+  @override
+  Future<void> save(Journal journal) async => _entries[journal.date] = journal;
 }
 
 final journalRepositoryProvider = Provider<JournalRepository>((ref) {
-  final draftDb = ref.watch(draftDatabaseProvider);
-  final dio = ref.watch(apiClientProvider);
-  final baseUrl = ref.watch(apiBaseUrlProvider);
-
-  // Gunakan REST API jika siap, atau ganti ke DemoJournalRepository(draftDb) saat offline
-  return ApiJournalRepository(dio, baseUrl, draftDb);
+  final store = ref.watch(activeStoreProvider);
+  if (store == null) return DemoJournalRepository();
+  final uid = ref.watch(authProvider.select((s) => s.isAuthenticated ? s.user!.uid : null));
+  if (uid == null) return LocalJournalRepository(store);
+  final cloud = ref.watch(cloudAccountProvider);
+  if (cloud != null) return CloudJournalRepository(store, cloud, uid);
+  return ApiJournalRepository(
+    ref.watch(apiClientProvider),
+    ref.watch(apiBaseUrlProvider),
+    store,
+    onSaved: (journal) => ref.read(accountSyncProvider.notifier).backUp(journal),
+  );
 });

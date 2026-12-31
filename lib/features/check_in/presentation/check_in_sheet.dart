@@ -11,19 +11,17 @@ import '../../../core/widgets/primary_button.dart';
 import '../../../core/widgets/segmented_numbers.dart';
 import '../../../core/widgets/sleep_stepper.dart';
 import '../../../core/widgets/tag_chip.dart';
+import '../../habits/presentation/habit_visuals.dart';
+import '../../habits/providers/habits_providers.dart';
+import '../../insights/providers/insights_providers.dart';
 import '../data/journal.dart';
 import '../providers/check_in_providers.dart';
 
-/// Opens the check-in as a modal bottom sheet (~96% of the screen).
-Future<void> showCheckInSheet(BuildContext context) => showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => const CheckInSheet(),
-    );
-
 class CheckInSheet extends ConsumerStatefulWidget {
-  const CheckInSheet({super.key});
+  const CheckInSheet({super.key, this.mood});
+
+  /// Mood already tapped on Today.
+  final int? mood;
 
   @override
   ConsumerState<CheckInSheet> createState() => _CheckInSheetState();
@@ -36,6 +34,12 @@ class _CheckInSheetState extends ConsumerState<CheckInSheet> {
   void initState() {
     super.initState();
     _note = TextEditingController(text: ref.read(checkInProvider).note);
+    if (widget.mood case final mood? when mood >= 1 && mood <= 5) {
+      // Providers can't change while widgets are being built.
+      Future.microtask(() {
+        if (mounted) ref.read(checkInProvider.notifier).startWithMood(mood);
+      });
+    }
   }
 
   @override
@@ -67,9 +71,14 @@ class _CheckInSheetState extends ConsumerState<CheckInSheet> {
   @override
   Widget build(BuildContext context) {
     final draft = ref.watch(checkInProvider);
+    // A restored draft arrives after the text field was created.
+    ref.listen(checkInProvider.select((d) => d.note), (_, note) {
+      if (note != _note.text) _note.text = note;
+    });
     final ctrl = ref.read(checkInProvider.notifier);
-    final showNudge = ref.watch(moodNudgeVisibleProvider);
-    final now = ref.watch(clockProvider)();
+    final nudge = ref.watch(moodNudgeProvider);
+    final nudgeHabit = ref.watch(habitsProvider).where((h) => h.id == nudge?.habitId).firstOrNull;
+    final now = ref.watch(nowProvider);
     final media = MediaQuery.of(context);
     final height = media.size.height * (812 / 844);
 
@@ -141,15 +150,14 @@ class _CheckInSheetState extends ConsumerState<CheckInSheet> {
                         duration: const Duration(milliseconds: 180),
                         curve: Curves.easeOut,
                         alignment: Alignment.topCenter,
-                        child: showNudge
+                        child: nudge != null && nudgeHabit != null
                             ? Padding(
                                 padding: const EdgeInsets.only(top: 12),
                                 child: NoticeCard(
                                   colors: StatusColors.noticeGood,
-                                  icon: AppIcons.walk,
-                                  iconColor: HabitPalette.mint.fg,
-                                  text: 'Rough day? A walk usually lifts your mood by about '
-                                      '$moodBoosterDiff. Even 10 minutes counts.',
+                                  icon: nudgeHabit.iconSvg,
+                                  iconColor: nudgeHabit.palette.fg,
+                                  text: nudge.message,
                                 ),
                               )
                             : const SizedBox(width: double.infinity),
@@ -192,6 +200,7 @@ class _CheckInSheetState extends ConsumerState<CheckInSheet> {
           button: true,
           label: 'Close',
           excludeSemantics: true,
+          onTap: _close,
           child: GestureDetector(
             onTap: _close,
             child: Container(

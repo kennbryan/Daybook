@@ -42,8 +42,6 @@ class QuoteOfTheDayCard extends ConsumerWidget {
                 ),
                 const SizedBox(width: 10),
                 Expanded(child: Text('Quote of the day', style: AppText.custom(13, FontWeight.w700))),
-                if (quote.hasValue)
-                  Text('#${quote.value!.id}', style: AppText.tabular(AppText.tiny)),
               ],
             ),
             const SizedBox(height: 12),
