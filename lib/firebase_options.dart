@@ -54,7 +54,7 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyDQcCRS1oV1BZuxBo-x4J4Lfjo-loFE4Q4',
-    appId: '1:1028805224409:android:987f1402d419b1d9c15bc8',
+    appId: '1:1028805224409:android:ecc383a63881f42ec15bc8',
     messagingSenderId: '1028805224409',
     projectId: 'daybook-26ea9',
     storageBucket: 'daybook-26ea9.firebasestorage.app',
